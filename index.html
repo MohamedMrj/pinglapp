@@ -5046,7 +5046,7 @@ function paintPreview() {
   }
   liveUnits.sort((x, y) => x.start - y.start);
   if (!text.trim()) live = { a: 0, b: rows.length };           // an empty note is always open for writing
-  else if (live && live.all && liveAllSelected()) live = { a: 0, b: rows.length, all: true };   // Ctrl+A twice: all of it
+  else if (live && live.all && liveHasSel()) live = { a: 0, b: rows.length, all: true };   // Ctrl+A twice, or a drag across parts: all of it while something is selected
   else if (live) live = liveRangeFor(lineAt(selNow()[1]), rows);
   const where = start => !live || start < live.a ? 'before' : start < live.b ? null : 'after';
   const parts = { before: document.createDocumentFragment(), after: document.createDocumentFragment() };
@@ -5103,12 +5103,32 @@ function liveOnInput() {
 // pending a repaint, so the cursor is never out of sight).
 function liveSync() {
   if (!liveOpen()) return;
-  if (live.all) { if (!liveAllSelected()) { live.all = false; paintPreview(); queueCaretCheck(); } return; }
+  if (live.all) { if (!liveHasSel() && !liveDrag) { live.all = false; paintPreview(); queueCaretCheck(); } return; }
   const L = lineAt(noteText.selectionEnd);
   if (L >= live.a && L < live.b) return;
   paintPreview(); queueCaretCheck();
 }
 const liveAllSelected = () => { const [a, b] = selNow(); return a === 0 && b === noteText.value.length && b > 0; };
+const liveHasSel = () => { const [a, b] = selNow(); return b > a; };
+// Dragging a selection out of the open part (up or down) opens the whole note as one editor, so the selection can
+// keep growing across the parts (the editor scrolls along as you drag) and be deleted or typed over. It closes
+// again, back to the part at the cursor, once nothing is selected.
+let liveDrag = null;        // the mouse went down in the open editor and is still held
+noteText.addEventListener('mousedown', e => { liveDrag = e.button === 0 && liveOpen() && !live.all ? { expanded: false } : null; });
+addEventListener('mouseup', () => { liveDrag = null; }, true);
+addEventListener('mousemove', e => {
+  if (!liveDrag || liveDrag.expanded || !(e.buttons & 1) || !liveOpen() || live.all) return;
+  const r = liveEd.getBoundingClientRect();
+  if (e.clientY >= r.top && e.clientY <= r.bottom) return;
+  const ta = noteText, fwd = ta.selectionDirection !== 'backward';
+  if (ta.selectionStart === ta.selectionEnd) return;
+  const a = ta.selectionStart, b = ta.selectionEnd, rows = ta.value.split('\n');
+  liveDrag.expanded = true;
+  live = { a: 0, b: rows.length, all: true };
+  paintPreview();
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(a, b, fwd ? 'forward' : 'backward'); liveSel = [a, b];
+});
 // Ctrl+A selects the open part first; pressed again, it selects the whole note and opens all of it, so what is
 // selected is what you see (and what typing would replace).
 noteText.addEventListener('keydown', e => {

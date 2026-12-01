@@ -1006,6 +1006,29 @@ test('notes: ticking a checkbox keeps the open part and the page where they are 
   await ctx.close();
 });
 
+test('notes: dragging a selection out of the open part up or down opens the whole note so it can be deleted', async () => {
+  const T = ['# Titel', '', 'Första stycket här.', '', 'Andra stycket här.', '', 'Tredje stycket här.', '', 'Fjärde stycket här.'].join('\n');
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: T, created: 1, modified: 1 }] } });
+  await tab(page, 'notes');
+  const st = () => page.evaluate(() => ({ live: live && { ...live }, sel: noteText.value.slice(noteText.selectionStart, noteText.selectionEnd) }));
+  await page.locator('#notePreview > p', { hasText: 'Andra' }).click();
+  const b = await page.locator('#liveEd').boundingBox();
+  await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down();
+  await page.mouse.move(b.x + 80, b.y + b.height / 2, { steps: 4 });
+  await page.mouse.move(b.x + 80, b.y + b.height + 60, { steps: 8 });
+  await page.mouse.move(b.x + 80, b.y + b.height + 70, { steps: 4 });
+  await page.mouse.up();
+  const s = await st();
+  assert.equal(s.live && s.live.all, true, 'the whole note is open: ' + JSON.stringify(s));
+  assert.ok(s.sel.length > 'Andra stycket här.'.length - 5, 'the selection grew past the first part: ' + JSON.stringify(s.sel));
+  assert.ok(/Tredje|\n/.test(s.sel), 'it reaches into the next part: ' + JSON.stringify(s.sel));
+  await page.keyboard.press('Delete');
+  const after = await page.evaluate(() => noteText.value);
+  assert.ok(after.length < T.length && !after.includes('Tredje'), 'the selected text was deleted: ' + JSON.stringify(after));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('notes: Ctrl+A selects the open part, then everything; margin clicks and quick arrow keys stay in sight', async () => {
   const T = ['# Titel', '', 'Första stycket här.', '', 'Andra stycket här.', '', 'Tredje stycket här.'].join('\n');
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: T, created: 1, modified: 1 }] } });
