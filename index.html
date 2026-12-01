@@ -6148,6 +6148,61 @@ async function addImages(files) {
 }
 const imageFiles = list => [...(list || [])].map(x => x.kind === 'file' ? x.getAsFile() : x).filter(f => f && f.type && f.type.startsWith('image/'));
 noteText.addEventListener('paste', e => { const files = imageFiles(e.clipboardData && e.clipboardData.items); if (!files.length) return; e.preventDefault(); addImages(files); });
+// Formatted text pasted from a web page or an AI chat (bold, headings, code, lists, tables) keeps its formatting:
+// the HTML on the clipboard is turned into the note's own Markdown. Plain text, and text copied from the note itself, pastes as before.
+function htmlToMarkdown(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script,style,head,meta,title').forEach(n => n.remove());
+  const blockTags = /^(P|DIV|H[1-6]|UL|OL|LI|TABLE|THEAD|TBODY|TR|PRE|BLOCKQUOTE|HR|SECTION|ARTICLE)$/;
+  const wrap = (s, mk) => { const m = s.match(/^(\s*)([\s\S]*?)(\s*)$/); return m[2] ? m[1] + mk + m[2] + mk + m[3] : s; };
+  const kids = (n, ctx) => [...n.childNodes].map(c => walk(c, ctx)).join('');
+  function walk(n, ctx) {
+    if (n.nodeType === 3) return ctx.pre ? n.nodeValue : n.nodeValue.replace(/\s+/g, ' ');
+    if (n.nodeType !== 1) return '';
+    const tag = n.tagName;
+    if (tag === 'BR') return '\n';
+    if (tag === 'HR') return '\n\n---\n\n';
+    if (tag === 'IMG') return '';
+    if (/^H[1-6]$/.test(tag)) return '\n\n' + '#'.repeat(+tag[1]) + ' ' + kids(n, ctx).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim() + '\n\n';
+    if (tag === 'STRONG' || tag === 'B') return wrap(kids(n, ctx), '**');
+    if (tag === 'EM' || tag === 'I') return wrap(kids(n, ctx), '*');
+    if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') return wrap(kids(n, ctx), '~~');
+    if (tag === 'CODE' && !ctx.pre) return wrap(n.textContent, '`');
+    if (tag === 'PRE') { const c = n.querySelector('code'), lang = c && (c.className.match(/language-([\w+#.-]+)/) || [])[1] || ''; return '\n\n```' + lang + '\n' + n.textContent.replace(/\n$/, '') + '\n```\n\n'; }
+    if (tag === 'A') { const t = kids(n, ctx), href = n.getAttribute('href') || ''; return /^https?:/i.test(href) && t.trim() && t.trim() !== href ? '[' + t.trim() + '](' + href + ')' : t; }
+    if (tag === 'BLOCKQUOTE') return '\n\n' + kids(n, ctx).trim().split('\n').map(l => '> ' + l).join('\n') + '\n\n';
+    if (tag === 'UL' || tag === 'OL') {
+      let i = +n.getAttribute('start') || 1;
+      const items = [...n.children].filter(c => c.tagName === 'LI').map(li => {
+        const box = li.querySelector(':scope > input[type=checkbox]');
+        const mark = box ? (box.checked ? '- [x] ' : '- [ ] ') : tag === 'OL' ? (i++) + '. ' : '- ';
+        const body = kids(li, ctx).replace(/^\s+/, '').replace(/\n{2,}/g, '\n').trimEnd().split('\n').map((l, k) => (k ? '  ' : '') + l).join('\n');
+        return mark + body;
+      });
+      return '\n\n' + items.join('\n') + '\n\n';
+    }
+    if (tag === 'TABLE') {
+      const rows = [...n.querySelectorAll('tr')].map(r => [...r.children].map(c => kids(c, ctx).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()));
+      if (!rows.length) return '';
+      const w = Math.max(...rows.map(r => r.length)), pad = r => '| ' + Array.from({ length: w }, (_, k) => r[k] || '').join(' | ') + ' |';
+      return '\n\n' + [pad(rows[0]), pad(Array(w).fill('---')), ...rows.slice(1).map(pad)].join('\n') + '\n\n';
+    }
+    const inner = kids(n, ctx);
+    return blockTags.test(tag) ? '\n\n' + inner.trim() + '\n\n' : inner;
+  }
+  return kids(doc.body, {}).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+noteText.addEventListener('paste', e => {
+  if (e.defaultPrevented || noteReadOnly()) return;
+  const cd = e.clipboardData, html = cd && cd.getData('text/html');
+  if (!html || !/<(strong|b|h[1-6]|code|pre|em|i|li|table|blockquote|del|s|a)[\s>]/i.test(html)) return;
+  const own = cd.getData('text/plain');
+  if (own && /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|```|\|.*\|)|\*\*.+\*\*|`[^`\n]+`/m.test(own)) return;      // the text is already Markdown: paste it as it is
+  const md = htmlToMarkdown(html);
+  if (!md) return;
+  e.preventDefault(); liveEnsure();
+  edInsert(noteText, md);
+});
 noteText.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 noteText.addEventListener('drop', e => { const files = imageFiles(e.dataTransfer && e.dataTransfer.files); if (!files.length) return; e.preventDefault(); noteText.focus(); addImages(files); });
 
