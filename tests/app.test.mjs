@@ -569,7 +569,7 @@ test('notes toolbar: checklist and reminder are labelled; code, table and divide
   assert.match(await page.innerText('#noteTools [data-fmt="task"]'), /Checklista/);
   assert.equal(await page.locator('#noteTools [data-fmt="table"], #noteTools [data-fmt="hr"], #noteTools [data-fmt="code"]').count(), 0);
   await page.click('#noteTools [data-act="note-tools-more"]');
-  assert.deepEqual(await page.locator('#pop button').allInnerTexts(), ['` Kod i texten', '</> Infoga kod', '▦ Tabell', '― Avdelare']);
+  assert.deepEqual(await page.locator('#pop button').allInnerTexts(), ['` Kod i texten', '</> Infoga kod', '▦ Tabell', '⇢ Diagram', '🖼 Bild', '📅 Datum och tid', '― Avdelare']);
   await page.click('#pop button:has-text("Avdelare")');
   assert.match(await page.evaluate(() => curNote.text), /---/, 'the divider went into the note');
   assert.equal((await page.innerText('#notePinBtn')).trim(), 'Fäst överst');
@@ -1045,6 +1045,30 @@ test('notes: a ```flow block is drawn as a diagram of cards and arrows', async (
   const [a, b] = await page.locator('#notePreview .fl-box').evaluateAll(e => e.slice(0, 2).map(x => x.getBoundingClientRect().top));
   assert.equal(a, b, 'two boxes of one layer sit side by side');
   await page.locator('#notePreview .flow').screenshot({ path: process.env.FLOW_SHOT || join(os.tmpdir(), 'flow.png') });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes toolbar: Diagram, Date and Picture are in the More menu and put their content in the note', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: 'Hej', created: 1, modified: 1 }] } });
+  await tab(page, 'notes');
+  await page.locator('#notePreview > p').click();
+  await page.keyboard.press('Control+End');
+  await page.click('#noteTools [data-act="note-tools-more"]');
+  await page.click('#pop button:has-text("Diagram")');
+  assert.match(await page.evaluate(() => curNote.text), /```flow\n# Lager 1\nRuta A \| detalj\nRuta B \| detalj\n↓\n# Lager 2\nRuta C \| detalj\n```/, 'a diagram skeleton went in');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#notePreview .flow .fl-box').count(), 3, 'and it is drawn as a diagram');
+  await page.locator('#notePreview > p').first().click();
+  await page.click('#noteTools [data-act="note-tools-more"]');
+  await page.click('#pop button:has-text("Datum och tid")');
+  assert.match(await page.evaluate(() => curNote.text), /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, 'the date and time went in');
+  await page.click('#noteTools [data-act="note-tools-more"]');
+  const chooser = page.waitForEvent('filechooser');
+  await page.click('#pop button:has-text("Bild")');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+  await page.waitForFunction(() => /ping-img:/.test(curNote.text));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

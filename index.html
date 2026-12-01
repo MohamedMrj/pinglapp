@@ -1027,7 +1027,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <button type="button" data-fmt="quote" title="Citat" aria-label="Citat" data-i18n-title="fmtQuote" data-i18n-aria="fmtQuote">❝</button>
           <span class="sep" aria-hidden="true"></span>
           <button type="button" data-fmt="link" title="Länk" aria-label="Länk" data-i18n-title="fmtLink" data-i18n-aria="fmtLink">🔗</button>
-          <button type="button" data-act="note-tools-more" title="Mer: kod, tabell, avdelare" aria-label="Mer: kod, tabell, avdelare" aria-haspopup="menu" data-i18n-title="toolsMore" data-i18n-aria="toolsMore">⋯ <span class="lbl" data-i18n="navMore">Mer</span></button>
+          <button type="button" data-act="note-tools-more" title="Mer: kod, tabell, diagram, bild, datum, avdelare" aria-label="Mer: kod, tabell, diagram, bild, datum, avdelare" aria-haspopup="menu" data-i18n-title="toolsMore" data-i18n-aria="toolsMore">⋯ <span class="lbl" data-i18n="navMore">Mer</span></button>
           <span class="sep" aria-hidden="true"></span>
           <button type="button" data-fmt="remind" title="Gör en påminnelse av raden där markören står" aria-label="Gör en påminnelse av raden där markören står" data-i18n-title="fmtRemind" data-i18n-aria="fmtRemind">⏰ <span class="lbl" data-i18n="fmtRemindShort">Påminn</span></button>
           <button type="button" data-act="find-open" title="Sök i anteckningen (Ctrl+F)" aria-label="Sök i anteckningen (Ctrl+F)" data-i18n-title="findOpen" data-i18n-aria="findOpen">🔍</button>
@@ -3206,7 +3206,7 @@ const T = {
     noteHist: 'History', share: 'Share ▾', notesBack: '‹ Notes', newNoteMenu: 'Templates and other kinds of notes', toolsAria: 'Formatting',
     fmtBold: 'Bold (Ctrl+B)', fmtItalic: 'Italic (Ctrl+I)', fmtStrike: 'Strikethrough', fmtHeading: 'Heading (click again for a smaller heading)',
     fmtUl: 'Bulleted list', fmtOl: 'Numbered list', fmtTask: 'Checklist', fmtQuote: 'Quote', fmtLink: 'Link', fmtCode: 'Code in the text',
-    fmtTable: 'Table', fmtHr: 'Divider', toolsMore: 'More: code, table, divider', fmtRemindShort: 'Remind', fmtRemind: 'Make a reminder from the line the cursor is on', findOpen: 'Find in this note (Ctrl+F)',
+    fmtTable: 'Table', fmtHr: 'Divider', toolsMore: 'More: code, table, diagram, picture, date, divider', fmtFlow: 'Diagram', flowLayer: 'Layer', flowBox: 'Box', flowDetail: 'detail', fmtPicture: 'Picture', fmtDate: 'Date and time', fmtRemindShort: 'Remind', fmtRemind: 'Make a reminder from the line the cursor is on', findOpen: 'Find in this note (Ctrl+F)',
     findPh: 'Find in this note', findPrev: 'Previous (Shift+Enter)', findNext: 'Next (Enter)', findClose: 'Close (Esc)',
     trashH: 'Trash', trashP: 'Deleted notes stay here for 30 days, then they’re removed for good.', trashEmptyAll: 'Empty the trash',
     histH: 'Earlier versions', histP: 'Pinglapp saves a version when you start changing a note, at most every five minutes. The latest 30 are kept.', histRestore: 'Restore this version',
@@ -3467,7 +3467,7 @@ const T = {
     sugKnownTitle: 'Du har markerat det här som kod förut. Klicka för att välja.', sugGuessTitle: 'Det här ser ut som kod. Klicka för att välja.',
     imgAlt: 'Skärmbild', imgTooBig: 'Bilden är för stor, även efter förminskning (högst 1,5 MB)', imgFailed: 'Kunde inte läsa bilden', imgUnavailable: 'Bilder kan inte sparas i den här webbläsaren',
     dailyLog: 'Dagslogg', newNote: 'Ny anteckning',
-    fmtCode: 'Kod i texten', codeInsert: 'Infoga kod', fmtTable: 'Tabell', fmtHr: 'Avdelare',
+    fmtCode: 'Kod i texten', codeInsert: 'Infoga kod', fmtTable: 'Tabell', fmtHr: 'Avdelare', fmtFlow: 'Diagram', flowLayer: 'Lager', flowBox: 'Ruta', flowDetail: 'detalj', fmtPicture: 'Bild', fmtDate: 'Datum och tid',
     sideHide: 'Dölj listan med anteckningar (Ctrl+Shift+L)', sideShow: 'Visa listan med anteckningar (Ctrl+Shift+L)',
     restoreInfo: (w, r, n, i) => `Säkerhetskopian är från ${w} och innehåller ${r} påminnelser och ${n} anteckningar${i ? ` och ${i} bilder` : ''}.`, restoredAll: 'Allt ersattes med säkerhetskopian',
     bannerFile: '<strong>Pinglapp behöver ett klick för att fortsätta spara i din fil.</strong> Webbläsaren frågar om lov igen efter en omstart. Det är en säkerhetsfunktion, inte ett fel. Välj gärna ”Tillåt vid varje besök” så slipper du frågan. Inget har försvunnit, allt finns kvar i webbläsaren under tiden.',
@@ -5805,6 +5805,12 @@ function applyFmt(kind) {
     case 'link': return openLinkDlg();
     case 'table': return insertBlock(ta, tableTpl(), t('col') + ' 1');
     case 'hr': return insertBlock(ta, '---');
+    case 'flow': { const l = t('flowLayer'), b = t('flowBox'), d = t('flowDetail');
+      const nl = String.fromCharCode(10);
+      return insertBlock(ta, ['```flow', '# ' + l + ' 1', b + ' A | ' + d, b + ' B | ' + d, '↓', '# ' + l + ' 2', b + ' C | ' + d, '```'].join(nl), b + ' A'); }
+    case 'picture': return pickPictures();
+    case 'date': { const n = new Date(), z = x => String(x).padStart(2, '0');
+      return edInsert(ta, `${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`); }
     case 'remind': return remindFromLine();
   }
 }
@@ -6205,6 +6211,13 @@ async function addImages(files) {
     } catch (e) { toast(t('imgFailed')); }
   }
   if (parts.length) insertBlock(noteText, parts.join('\n\n'));
+}
+// The Picture button in the toolbar's More menu: choose picture files from the device.
+function pickPictures() {
+  if (noteReadOnly()) return;
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+  inp.addEventListener('change', () => { const files = imageFiles(inp.files); if (files.length) { noteText.focus(); addImages(files); } });
+  inp.click();
 }
 const imageFiles = list => [...(list || [])].map(x => x.kind === 'file' ? x.getAsFile() : x).filter(f => f && f.type && f.type.startsWith('image/'));
 noteText.addEventListener('paste', e => { const files = imageFiles(e.clipboardData && e.clipboardData.items); if (!files.length) return; e.preventDefault(); addImages(files); });
@@ -8295,7 +8308,8 @@ document.addEventListener('click', e => {
     case 'trash-empty': emptyTrash(); break;
     case 'new-note-menu': newNoteMenu(b); break;
     case 'note-tools-more': openPop(b, [['` ' + t('fmtCode'), () => applyFmt('code')], ['</> ' + t('codeInsert'), () => openCodeDlg()],
-      ['▦ ' + t('fmtTable'), () => applyFmt('table')], ['― ' + t('fmtHr'), () => applyFmt('hr')]], { noFocus: true }); break;
+      ['▦ ' + t('fmtTable'), () => applyFmt('table')], ['⇢ ' + t('fmtFlow'), () => applyFmt('flow')], ['🖼 ' + t('fmtPicture'), () => applyFmt('picture')],
+      ['📅 ' + t('fmtDate'), () => applyFmt('date')], ['― ' + t('fmtHr'), () => applyFmt('hr')]], { noFocus: true }); break;
     case 'close-link': closeLinkDlg(); break;
     case 'find-open': openFind(); break;
     case 'restore-go': doRestore(); break;
