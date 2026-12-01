@@ -529,6 +529,17 @@ html { scroll-padding-top: var(--note-head-h, 0px); }
 .md .task-remind { margin-left: 6px; border: 0; background: none; cursor: pointer; font-size: calc(13px * var(--ts, 1)); opacity: 0; padding: 0 2px; }
 .md li.task:hover .task-remind, .md .task-remind:focus-visible { opacity: .85; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
+.md .flow { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: .8em 0; display: flex; flex-direction: column; gap: 8px; font-size: calc(13.5px * var(--ts, 1)); }
+.md .fl-label { text-align: center; font-weight: 700; padding-top: 2px; }
+.md .fl-row { display: flex; gap: 8px; }
+.md .fl-box { flex: 1 1 0; min-width: 0; background: var(--surface-2); border-radius: 8px; padding: 10px 12px; text-align: center; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.md .fl-t { font-weight: 700; }
+.md code.fl-t { background: none; padding: 0; font-size: .92em; }
+.md .fl-n { font-size: 1.3em; font-weight: 700; }
+.md .fl-s { color: var(--muted); font-size: .95em; }
+.md .fl-arrow { flex: 1 1 0; text-align: center; color: var(--muted); font-size: .9em; display: flex; justify-content: center; align-items: center; gap: 6px; }
+.md .fl-arrow small { font-size: .85em; }
+@media (max-width: 520px) { .md .fl-row { flex-direction: column; } }
 .md .tbl { overflow-x: auto; }
 .md table { border-collapse: collapse; font-size: calc(13.5px * var(--ts, 1)); font-variant-numeric: tabular-nums; }
 .md th, .md td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; }
@@ -4258,6 +4269,35 @@ function codeBlockHtml(raw, given, fenceLine) {
     + (long ? `<button class="code-more" type="button" data-more data-n="${rows.length}">${esc(t('showAllLines', rows.length))}</button>` : '')
     + '</div>';
 }
+// A diagram block (```flow): layers of boxes joined by arrows, drawn as cards.
+//   # Layer name          a label above the boxes that follow it
+//   Title | line | line   one box (the first field is its title); boxes on consecutive lines sit side by side
+//   ↓  or  ↓ label        an arrow (with an optional label); the next boxes go below it
+// A field that is only a number is shown large; a title like gold_my_table is shown as code.
+function flowHtml(raw, fenceLine) {
+  const rows = []; let cur = null;
+  const arrowRe = /^(?:↓|⬇|v|V|down|->|-->)(?:\s+(.*))?$/;
+  for (const line of raw.split('\n')) {
+    const l = line.trim(); let m;
+    if (!l) { cur = null; continue; }
+    if ((m = l.match(/^#{1,6}\s+(.*)$/))) { rows.push({ kind: 'label', text: m[1] }); cur = null; continue; }
+    if ((m = l.match(arrowRe))) { rows.push({ kind: 'arrow', text: (m[1] || '').trim() }); cur = null; continue; }
+    if (!cur) { cur = { kind: 'row', boxes: [] }; rows.push(cur); }
+    cur.boxes.push(l.split('|').map(f => f.trim()).filter(Boolean));
+  }
+  const box = f => f.map((x, k) => k === 0
+    ? (/^[\w.]+$/.test(x) && x.includes('_') ? `<code class="fl-t">${esc(x)}</code>` : `<strong class="fl-t">${inlineMd(x)}</strong>`)
+    : /^\d+$/.test(x) ? `<span class="fl-n">${x}</span>` : `<span class="fl-s">${inlineMd(x)}</span>`).join('');
+  let prevCols = 1, html = '';
+  for (const r of rows) {
+    if (r.kind === 'label') html += `<div class="fl-label">${inlineMd(r.text)}</div>`;
+    else if (r.kind === 'arrow') {
+      html += r.text || prevCols === 1 ? `<div class="fl-arrow"><span>↓</span>${r.text ? `<small>${inlineMd(r.text)}</small>` : ''}</div>`
+        : `<div class="fl-row">${Array.from({ length: prevCols }, () => '<div class="fl-arrow"><span>↓</span></div>').join('')}</div>`;
+    } else { prevCols = r.boxes.length; html += `<div class="fl-row">${r.boxes.map(b => `<div class="fl-box">${box(b)}</div>`).join('')}</div>`; }
+  }
+  return `<div class="flow" data-sl="${fenceLine}">${html}</div>`;
+}
 function renderMarkdown(src) {
   const lines = String(src).replace(/\r\n/g, '\n').split('\n');
   const out = []; let i = 0, list = null, para = [], paraStart = 0;
@@ -4271,7 +4311,7 @@ function renderMarkdown(src) {
       const fenceLine = i, code = []; i++;
       while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
       i++;
-      out.push(codeBlockHtml(code.join('\n'), m[1], fenceLine));
+      out.push(m[1].toLowerCase() === 'flow' ? flowHtml(code.join('\n'), fenceLine) : codeBlockHtml(code.join('\n'), m[1], fenceLine));
       continue;
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {

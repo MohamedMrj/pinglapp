@@ -1029,6 +1029,26 @@ test('notes: dragging a selection out of the open part up or down opens the whol
   await ctx.close();
 });
 
+test('notes: a ```flow block is drawn as a diagram of cards and arrows', async () => {
+  const F = ['Före', '', '```flow', '# Tele2 API', 'Services API | 5 | ResourceID:n', 'Mobile Usage API | 5 | ResourceID:n', '↓', '# Gold',
+    'gold_tele2_dim_service | Abonnemang, person och ansvar', '↓ service_id · 1:*', 'gold_tele2_fact_mobile_usage | <b>x</b> per tjänst', '↓', 'Power BI | Rapportering', '```', '', 'Efter'].join('\n');
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: F, created: 1, modified: 1 }] } });
+  await tab(page, 'notes');
+  assert.equal(await page.locator('#notePreview .flow').count(), 1);
+  assert.equal(await page.locator('#notePreview .fl-box').count(), 5);
+  assert.deepEqual(await page.locator('#notePreview .fl-label').allInnerTexts(), ['Tele2 API', 'Gold']);
+  assert.equal(await page.locator('#notePreview .fl-n').count(), 2, 'numbers are large');
+  assert.equal(await page.locator('#notePreview code.fl-t').count(), 2, 'table names are code');
+  assert.equal(await page.locator('#notePreview .fl-arrow').count(), 4, 'two side-by-side arrows, plus two single ones');
+  assert.match(await page.locator('#notePreview .fl-arrow small').innerText(), /service_id · 1:\*/);
+  assert.equal(await page.locator('#notePreview .flow b').count(), 0, 'no HTML gets through');
+  const [a, b] = await page.locator('#notePreview .fl-box').evaluateAll(e => e.slice(0, 2).map(x => x.getBoundingClientRect().top));
+  assert.equal(a, b, 'two boxes of one layer sit side by side');
+  await page.locator('#notePreview .flow').screenshot({ path: process.env.FLOW_SHOT || join(os.tmpdir(), 'flow.png') });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('notes: Ctrl+A selects the open part, then everything; margin clicks and quick arrow keys stay in sight', async () => {
   const T = ['# Titel', '', 'Första stycket här.', '', 'Andra stycket här.', '', 'Tredje stycket här.'].join('\n');
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: T, created: 1, modified: 1 }] } });
