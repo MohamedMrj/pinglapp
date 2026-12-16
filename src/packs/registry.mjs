@@ -28,7 +28,7 @@ export function createRegistry() {
     if (!Number.isInteger(spec.version) || spec.version < 1) throw new Error('kind ' + spec.id + ' needs a version ≥ 1');
     if (typeof spec.defaults !== 'function' || typeof spec.draw !== 'function') throw new Error('kind ' + spec.id + ' needs defaults() and draw()');
     for (const f of spec.fields || []) {
-      if (!/^[a-zA-Z][\w]{0,23}$/.test(f.key) || !['text', 'textarea', 'number', 'select', 'bool', 'color'].includes(f.type)) throw new Error('bad field in ' + spec.id + ': ' + JSON.stringify(f));
+      if (!/^[a-zA-Z][\w]{0,23}$/.test(f.key) || !['text', 'textarea', 'number', 'select', 'bool', 'color', 'button'].includes(f.type)) throw new Error('bad field in ' + spec.id + ': ' + JSON.stringify(f));
       if (f.type === 'select' && !(Array.isArray(f.options) && f.options.length)) throw new Error('select field without options in ' + spec.id);
     }
     kinds.set(spec.id, Object.freeze(Object.assign({ fields: [], validate: () => true }, spec)));
@@ -153,7 +153,7 @@ export function createRegistry() {
     else if (f.type === 'bool') v = !!v;
     else if (f.type === 'color') { if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return null; }
     else if (f.type === 'select') { if (!f.options.some(o => (o && o.value !== undefined ? o.value : o) === v)) return null; }
-    const out = clone(it); out.data[key] = v;
+    const out = clone(it); if (f.type !== 'button') out.data[key] = v;          // a button stores nothing: the kind's change() acts on it
     const k = kinds.get(it.kind); if (k.change) k.change(out, key);          // a kind may adjust other fields (e.g. swap an example text)
     return reg.validObj(out) ? out : null;
   };

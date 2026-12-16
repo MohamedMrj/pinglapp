@@ -42,7 +42,8 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
 - 2026-12-16: Math phase 1 part 3 (M3): geometry figure with measurements (triangle by sides, right triangle, rectangle, circle, regular polygon), real-size ruler (cm/mm/in, upright) and protractor; fields that depend on other fields (`when`), generic `fitKeys`. Math phase 1 complete. Tag `wb-m3-geometry`.
 - 2026-12-16: M4: customise tools (pin, hide; right-click or Theme ▸ Customise tools) and saved workspaces (theme + packs + tool choices, per device). Tag `wb-m4-workspaces`.
 - 2026-12-16: M5: Software & Systems pack and theme: code with syntax colours (13 languages), sequence diagrams from text, UML class / database table. Multi-line text fields. `build-test.mjs` now fails if a test file is not listed (the math formula/symbol/geometry suites had been left out of the dist runs). Tag `wb-m5-software`.
-- Next: the Brainstorming and Planning packs; Math phase 2 (equation solving with steps, exercises with hidden answers, interactive geometry) after that.
+- 2026-12-16: M6: Planning pack (Gantt from text with ISO weeks, month calendar, checklist) and Brainstorming pack (live word cloud of the board's notes, random picker, priority chart), with themes. Button fields. Tag `wb-m6-plan-brain`.
+- Next: Science, UI/UX and Meetings packs; Math phase 2 (equation solving with steps, exercises with hidden answers, interactive geometry) after that.
 - Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.
 
 ## Known issues to look at in the bug hunt (found while building, not fixed yet)

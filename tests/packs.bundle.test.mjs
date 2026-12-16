@@ -33,3 +33,13 @@ test('the toolbar for a math board, from the bundles', () => {
   const g = sandbox(); vm.runInContext(read('core.js'), g); vm.runInContext(read('math.js'), g);
   assert.deepEqual([...g.PingPacks.registry.toolbar({ theme: 'math' }).map(x => x.id)], ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
 });
+test('every pack bundle loads by itself next to core, registers only its own kinds and touches no other globals', () => {
+  for (const [id, n] of [['math', 8], ['code', 3], ['plan', 3], ['brain', 3]]) {
+    const g = sandbox(), before = new Set(Object.getOwnPropertyNames(g));
+    vm.runInContext(read('core.js'), g); vm.runInContext(read(id + '.js'), g);
+    const P = g.PingPacks; assert.ok(P.has(id), id);
+    assert.equal(P.registry.kinds().length, n, id); assert.ok(P.registry.kinds().every(k => k.id.startsWith(id + '.')), id);
+    for (const t of P.registry.pack(id).tools) assert.ok(P.registry.validObj(P.registry.create(t.kind, 0, 0, 'x')), t.kind);
+    assert.deepEqual(Object.getOwnPropertyNames(g).filter(k => !before.has(k)), ['PingPacks'], id);
+  }
+});

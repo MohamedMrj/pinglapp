@@ -79,6 +79,27 @@ it exports, syncs and undoes like any object. Nothing is ever run.
 
 These objects grow from their top-left corner (`fitAnchor: 'topleft'`). Connectors attach to them like to any box.
 
+## Planning pack (`plan`, theme "Project planning")
+
+- Gantt chart (`plan.gantt`, `src/plan/gantt.mjs`): `Name: start, length` (`10d`, `2w`, `2 veckor`), `after Task` (several allowed), start and end
+  dates (end included), `40%`/`done`/`klar`, `milestone Name: …`, `## Section`, `title:`. The axis shows days, ISO weeks (v. 3 / W3) or months
+  depending on room; weekends are shaded; a dashed line marks today. Dates as day numbers (`src/plan/dates.mjs`) so time zones never shift them.
+- Month calendar (`plan.calendar`, `src/plan/calendar.mjs`): ◀ / ▶ / "this month" buttons, ISO week numbers, Monday first (Sunday as an option),
+  events as `19: Meeting`, `19-21: Trip`, `2027-02-03: …`, `1 feb - 3 feb: …`; several-day events first; "+n" when a day is full.
+- Checklist (`plan.checklist`): `[x]` done, `[ ]` open, `#` heading; progress bar with count and percentage.
+
+## Brainstorming pack (`brain`, theme "Brainstorming")
+
+- Word cloud (`brain.cloud`, `src/brain/words.mjs`): from the words on the board (sticky notes, texts, shapes, line labels; updates live) or
+  from its own text. Swedish and English small words are left out; same words, same picture.
+- Random picker (`brain.picker`): 🎲 picks a name or idea (each only once, as an option; never the same twice in a row); the pick is stored in
+  the object, so everyone on a shared board sees the same result. Start over clears.
+- Priority chart (`brain.priority`, `src/brain/priority.mjs`): value/effort, important/urgent, risks, or own axes and quadrant names;
+  ideas as `Name: x, y` (0–10, decimal comma allowed).
+
+Kinds can have `button` fields (they store nothing; the kind's `change(it, key)` acts on them, one undo step), and draw code gets
+`ctx.texts(exceptId)` with the texts on the board.
+
 ## Customising tools and workspaces
 
 Right-click a pack tool to pin it to the top or hide it; Theme ▸ "Customise tools…" opens the full list (tick to show, 📌 to pin) and the

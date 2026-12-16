@@ -394,3 +394,30 @@ test('software theme: code with Tab indenting, a sequence diagram and a table, a
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
+
+test('planning and brainstorming: buttons in the settings, a calendar that pages, a word cloud that follows the notes', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Project planning');
+  assert.deepEqual(await ptools(h), ['plan.gantt', 'plan.checklist', 'plan.calendar']);
+  await h.click('[data-wb-ptool="plan.calendar"]'); await h.waitForSelector('[data-wb-fbtn="next"]');
+  const month = () => h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'plan.calendar').data.month);
+  const m0 = await month();
+  await h.click('[data-wb-fbtn="next"]'); await h.click('[data-wb-fbtn="next"]');
+  assert.notEqual(await month(), m0);
+  await h.keyboard.press('Control+z'); await h.keyboard.press('Control+z');
+  assert.equal(await month(), m0, 'each press is one undo step');
+  // the brainstorming pack next to it; its cloud reads the sticky notes
+  await h.click('#wbThemeBtn'); await h.click('#pop button:has-text("☐ Brainstorming")');
+  await h.waitForSelector('[data-wb-ptool="brain.cloud"]');
+  await h.evaluate(() => { for (const [i, t] of ['Snabbare app', 'app offline', 'Mörkt läge i appen'].entries()) wb.board.items['n' + i] = { id: 'n' + i, type: 'sticky', x: 900 + i * 200, y: 900, w: 160, h: 160, z: 1, text: t, fill: '#fff3a3' }; wbChanged(); });
+  const seen = await h.evaluate(async () => { await wbLoadPack('brain'); return wbBoardTexts('nobody').length; });
+  assert.equal(seen, 3);
+  await h.click('[data-wb-ptool="brain.picker"]'); await h.waitForSelector('[data-wb-fbtn="spin"]');
+  await h.click('[data-wb-fbtn="spin"]');
+  const picked = await h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'brain.picker').data);
+  assert.ok(picked.current >= 0 && picked.picked.length === 1, JSON.stringify(picked));
+  await h.click('[data-wb-ptool="brain.cloud"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'brain.cloud'));
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

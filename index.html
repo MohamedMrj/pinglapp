@@ -6735,7 +6735,7 @@ const wbMeasure = (s, px, it) => { wctx.font = `${it ? 'italic ' : ''}${px}px ${
 function wbDrawObj(c, it, o) {
   const P = wbPacks(), k = P && P.kind(it.kind), dk = !!o.dark;
   if (k && P.drawable(it)) {
-    try { k.draw(c, it, { col: x => wbCol(x, dk), ink: wbCol('#1e1e1e', dk), bg: wbCol('#ffffff', dk), font: WB_FONT, locale: lang(), measure: wbMeasure }); return; }
+    try { k.draw(c, it, { col: x => wbCol(x, dk), ink: wbCol('#1e1e1e', dk), bg: wbCol('#ffffff', dk), font: WB_FONT, locale: lang(), measure: wbMeasure, texts: wbBoardTexts }); return; }
     catch (e) { /* a broken object shows the placeholder instead of stopping the board */ }
   } else wbWantPack(String(it.kind).split('.')[0]);
   c.save(); c.setLineDash([6, 5]); c.strokeStyle = wbCol('#868e96', dk); c.lineWidth = 1.5; c.fillStyle = dk ? '#2b3035' : '#f1f3f5';
@@ -7420,6 +7420,10 @@ const WB_PACK_ICON = {
   'math.shape': '<path d="M3.5 17.5l7-14 7 14z"/><path d="M3.5 17.5h14"/>', 'math.ruler': '<rect x="2.5" y="7" width="16" height="7" rx="1"/><path d="M6 7v3M9 7v4.5M12 7v3M15 7v4.5"/>',
   'code.block': '<path d="M7.5 6l-4.5 4.5 4.5 4.5M13.5 6l4.5 4.5-4.5 4.5"/>', 'code.sequence': '<path d="M5 3v15M16 3v15M5 7.5h10M13 5.5l2 2-2 2M16 12.5H6M8 10.5l-2 2 2 2"/>',
   'code.class': '<rect x="4" y="3" width="13" height="15" rx="1.5"/><path d="M4 8h13M4 13h13"/>',
+  'plan.gantt': '<path d="M3 4.5h7M6 9.5h8M9 14.5h9"/><path d="M3 2.5v16" stroke-width="1.2"/>', 'plan.calendar': '<rect x="3" y="4.5" width="15" height="13" rx="1.5"/><path d="M3 8.5h15M7 2.5v3.5M14 2.5v3.5M7 12h1M10 12h1M13 12h1M7 15h1M10 15h1"/>',
+  'plan.checklist': '<path d="M3.5 5.5l1.5 1.5 2.5-3M3.5 11.5l1.5 1.5 2.5-3M10 6h7.5M10 12h7.5M4 17h3.5M10 17h7.5"/>',
+  'brain.cloud': '<path d="M6.5 16.5h9a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6-1A4 4 0 0 0 6.5 16.5z"/>', 'brain.picker': '<rect x="4" y="4" width="13" height="13" rx="2.5"/><circle cx="8" cy="8" r="1" fill="currentColor"/><circle cx="13" cy="13" r="1" fill="currentColor"/><circle cx="10.5" cy="10.5" r="1" fill="currentColor"/>',
+  'brain.priority': '<path d="M3.5 3.5v14h14"/><path d="M10.5 3.5v14M3.5 10.5h14" stroke-width="1.1"/><circle cx="7" cy="7" r="1.3" fill="currentColor"/><circle cx="14" cy="13.5" r="1.3" fill="currentColor"/>',
   'math.protractor': '<path d="M3 16.5a7.5 7.5 0 0 1 15 0z"/><path d="M10.5 16.5v-3M5.6 14.4l1.6-1.4M15.4 14.4l-1.6-1.4"/>', 'math.calc': '<rect x="4.5" y="3" width="12" height="15" rx="1.8"/><path d="M7 6.5h7M7.5 10h1M10.5 10h1M13.5 10h0M7.5 13.5h1M10.5 13.5h1M13.5 13.5h0"/>',
 };
 function wbPackToolsHtml() {
@@ -7537,6 +7541,8 @@ function wbTogglePack(id, on) { const P = wbPacks(); if (P && wb.board && !wbGue
 
 // ---------------------------------------------------------------- an object's own settings (its pack describes the fields)
 // Objects that know their natural size (formulas) are resized around their centre to fit after a change of text or size.
+// The words written on the board (notes, texts, shapes and line labels), for objects that work with them (the word cloud).
+function wbBoardTexts(exceptId) { return wb.board ? Object.values(wbItems()).filter(i => i.id !== exceptId && typeof i.text === 'string' && i.text.trim()).map(i => i.text) : []; }
 function wbFitObj(from, it) {
   const P = wbPacks(), k = P && P.kind(it.kind);
   if (!k || !k.fit) return;
@@ -7554,6 +7560,7 @@ function wbFieldHtml(f, it) {
     return wrap(`<select data-wb-field="${key}">${f.options.map(o => { const val = o && o.value !== undefined ? o.value : o; return `<option value="${esc(val)}"${val === v ? ' selected' : ''}>${esc(lab[val] || val)}</option>`; }).join('')}</select>`);
   }
   if (f.type === 'color') return wrap(`<input type="color" data-wb-field="${key}" value="${esc(v || '#1971c2')}">`);
+  if (f.type === 'button') return `<button type="button" class="btn sm${f.primary ? '' : ' ghost'}" data-wb-fbtn="${key}">${esc(L)}</button>`;
   if (f.type === 'textarea') return `<label class="wb-f wb-fta"><span>${esc(L)}</span><textarea class="input wb-ta${f.code ? ' mono' : ''}" data-wb-field="${key}" rows="${f.rows || 6}" maxlength="${f.maxLength || 2000}" spellcheck="false" autocomplete="off" autocapitalize="off"${f.code ? ` wrap="off" title="${esc(t('wbTabHint'))}"` : ''}>${esc(v ?? '')}</textarea></label>`;
   if (f.type === 'number' && f.slider) return wrap(`<input type="range" data-wb-field="${key}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${esc(v ?? 0)}"><output>${esc(v ?? 0)}</output>`);
   const val = f.type === 'number' ? String(v ?? '').replace('.', lang() === 'sv' ? ',' : '.') : (v ?? '');
@@ -7583,6 +7590,15 @@ $('wbStyle').addEventListener('keydown', e => {
     ta.setRangeText(out, ls, b, 'select'); if (a === b) ta.setSelectionRange(Math.max(ls, a - (block.length - out.length)), Math.max(ls, a - (block.length - out.length)));
   }
   ta.dispatchEvent(new Event('input', { bubbles: true }));
+});
+// A settings button (e.g. "Pick one", "Next month"): its kind's change() does the work; one undo step.
+$('wbStyle').addEventListener('click', e => {
+  const b = e.target.closest('[data-wb-fbtn]'); if (!b) return;
+  const id = [...wb.sel][0], it = id && wbItems()[id], P = wbPacks();
+  if (!it || it.type !== 'obj' || it.locked || !wbEditable(it) || !P) return;
+  const next = P.setField(it, b.dataset.wbFbtn, true); if (!next) return;
+  if (((P.kind(it.kind) || {}).fitKeys || []).includes(b.dataset.wbFbtn)) wbFitObj(it, next);
+  wbItems()[id] = next; wbLive([id]); wbCommit({ [id]: it }); wbDraw(); wbRenderStyle();
 });
 $('wbStyle').addEventListener('change', e => { const el = e.target.closest('[data-wb-field]'); if (el) wbFieldInput(el, true); });
 $('wbStyle').addEventListener('focusout', e => { const el = e.target.closest('[data-wb-field]'); if (el && wb.fieldEdit && el.type !== 'checkbox' && el.tagName !== 'SELECT') wbFieldInput(el, true); });

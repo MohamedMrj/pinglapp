@@ -21,6 +21,22 @@ export const PACKS = [
       { id: 'class', kind: 'code.class', label: L('Class / table', 'Klass / tabell') },
     ],
   },
+  {
+    id: 'plan', name: L('Project management & planning', 'Projektledning & planering'), icon: 'plan',
+    description: L('Gantt charts and month calendars written as text, and checklists with progress.', 'Gantt-scheman och månadskalendrar skrivna som text, och checklistor med förlopp.'),
+    tools: [
+      { id: 'gantt', kind: 'plan.gantt', label: L('Gantt chart', 'Gantt-schema') }, { id: 'calendar', kind: 'plan.calendar', label: L('Month calendar', 'Månadskalender') },
+      { id: 'checklist', kind: 'plan.checklist', label: L('Checklist', 'Checklista') },
+    ],
+  },
+  {
+    id: 'brain', name: L('Brainstorming', 'Idéarbete'), icon: 'brain',
+    description: L('A word cloud of the board\'s own notes, a random picker and a priority chart.', 'Ett ordmoln av tavlans egna lappar, en slumpväljare och en prioriteringsmatris.'),
+    tools: [
+      { id: 'cloud', kind: 'brain.cloud', label: L('Word cloud', 'Ordmoln') }, { id: 'picker', kind: 'brain.picker', label: L('Random picker', 'Slumpväljare') },
+      { id: 'priority', kind: 'brain.priority', label: L('Priority chart', 'Prioriteringsmatris') },
+    ],
+  },
 ];
 
 export const THEMES = [
@@ -29,6 +45,10 @@ export const THEMES = [
     packs: ['math'], tools: ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor'] },
   { id: 'software', name: L('Software & Systems', 'Mjukvara & system'), description: L('A board for designing and discussing software.', 'En tavla för att designa och diskutera mjukvara.'),
     packs: ['code'], tools: ['code.block', 'code.sequence', 'code.class'] },
+  { id: 'planning', name: L('Project planning', 'Projektplanering'), description: L('A board for plans, schedules and follow-up.', 'En tavla för planer, tidplaner och uppföljning.'),
+    packs: ['plan'], tools: ['plan.gantt', 'plan.checklist', 'plan.calendar'] },
+  { id: 'brainstorm', name: L('Brainstorming', 'Idéarbete'), description: L('A board for collecting, sorting and choosing ideas.', 'En tavla för att samla, sortera och välja idéer.'),
+    packs: ['brain'], tools: ['brain.cloud', 'brain.priority', 'brain.picker'] },
 ];
 
 export function registerManifests(reg) { for (const p of PACKS) reg.registerPack(p); for (const t of THEMES) reg.registerTheme(t); return reg; }
