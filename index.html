@@ -412,6 +412,40 @@ kbd { font-size: calc(12px * var(--ts, 1)); line-height: 1; padding: 2px 5px; bo
 .note-list .nt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-list .ns { font-size: calc(12.5px * var(--ts, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* M19: folders, sort and views */
+.note-org { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.note-org .spacer { flex: 1; }
+.note-org .seg button { padding: 3px 8px; }
+.note-tree { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; max-height: 34vh; overflow: auto; display: flex; flex-direction: column; flex: none; }
+.note-tree[hidden] { display: none; }
+.nf { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px calc(4px + var(--d, 0) * 14px); border-radius: 8px; cursor: pointer; min-height: 30px; }
+.nf:hover { background: var(--bg); }
+.nf[aria-selected="true"] { background: var(--accent-soft); font-weight: 600; }
+.nf:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nf.drop { background: var(--accent); color: var(--accent-ink); }
+.note-tree.dragging .nf { box-shadow: inset 0 0 0 1px var(--line); }
+.nf-tw { width: 18px; flex: none; border: 0; background: none; padding: 0; color: var(--muted); font-size: calc(14px * var(--ts, 1)); cursor: pointer; text-align: center; }
+.nf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nf-n { font-size: calc(12px * var(--ts, 1)); color: var(--muted); }
+.nf.drop .nf-n, .nf.drop .nf-tw { color: inherit; }
+.nf-more { border: 0; background: none; cursor: pointer; padding: 0 5px; color: var(--muted); opacity: 0; font-size: calc(15px * var(--ts, 1)); line-height: 1; border-radius: 6px; }
+.nf:hover .nf-more, .nf:focus-within .nf-more, .nf[aria-selected="true"] .nf-more { opacity: 1; }
+@media (hover: none) { .nf-more { opacity: 1; } }
+.nf-add { border: 0; background: none; text-align: left; padding: 6px 8px; color: var(--accent); cursor: pointer; font-weight: 600; border-radius: 8px; }
+.nf-add:hover { background: var(--bg); }
+.note-list li.nhint { cursor: default; color: var(--muted); }
+.note-list .nfold { color: var(--muted); }
+.note-list.compact li { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; }
+.note-list.compact .nt { flex: 1; min-width: 0; font-weight: 500; }
+.note-list.compact .nd, .note-list.compact .nfold { font-size: calc(12px * var(--ts, 1)); color: var(--muted); flex: none; white-space: nowrap; }
+.note-list.cards { display: flex; flex-direction: column; gap: 8px; padding: 2px; background: transparent; border: 0; border-radius: 0; }
+.note-list.cards li { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 12px 14px; }
+.note-list.cards li.nhint { border-style: dashed; }
+.note-list.cards li[aria-selected="true"] { border-color: var(--accent); }
+.note-list.cards .nt { font-size: calc(15.5px * var(--ts, 1)); }
+.note-list.cards .npv { font-size: calc(13px * var(--ts, 1)); color: var(--muted); margin: 4px 0 6px; line-height: 1.45; }
+.note-list.cards .npv div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 721px) { .notes.cards-view:not(.side-hidden) { grid-template-columns: 380px minmax(0, 1fr); } }
 .note-list .ntags { font: calc(12px * var(--ts, 1)) var(--mono); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-btn { display: inline-flex; }
 .split-btn .btn:first-child { border-radius: 8px 0 0 8px; }
@@ -1084,6 +1118,8 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
     <div class="notes">
       <div class="note-side">
         <input class="search" id="noteSearch" type="search" placeholder="Sök anteckningar" aria-label="Sök anteckningar" data-i18n-ph="noteSearchPh" data-i18n-aria="noteSearchPh">
+        <div class="note-org" id="noteOrg"></div>
+        <div class="note-tree" id="noteTree" role="tree" aria-label="Mappar" data-i18n-aria="noteFolders" hidden></div>
         <div class="tagbar" id="noteTagbar" hidden></div>
         <ul class="note-list" id="noteList" role="listbox" aria-label="Anteckningar" data-i18n-aria="tabNotes"></ul>
         <div class="row">
@@ -1103,6 +1139,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <button class="btn sm ghost" type="button" data-act="toggle-side" id="sideBtn" aria-pressed="true">⟨</button>
           <button class="btn sm ghost" type="button" data-act="new-note" id="sideNewBtn" hidden>＋</button>
           <span class="status" id="noteStatus"></span>
+          <button class="btn sm" type="button" data-act="note-folder" id="noteFolderBtn">📁 Ingen mapp</button>
           <button class="btn sm" type="button" data-act="note-pin" id="notePinBtn">Fäst överst</button>
           <button class="btn sm" type="button" data-act="note-history" id="noteHistBtn" data-i18n="noteHist">Historik</button>
           <button class="btn sm" type="button" data-act="note-share" id="noteShareBtn" data-i18n="share">Dela ▾</button>
@@ -1583,6 +1620,16 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
     <div class="hist-body"><ul class="hist-list" id="histList"></ul><pre class="hist-view" id="histView"></pre></div>
     <div class="modal-foot"><span class="spacer"></span><button class="btn" type="button" data-act="close-hist" data-i18n="close">Stäng</button><button class="btn primary" type="button" data-act="hist-restore" id="histRestore" data-i18n="histRestore">Återställ den här versionen</button></div>
   </div>
+</div>
+
+<!-- name a folder of notes -->
+<div class="scrim" id="folderDlg" hidden>
+  <form class="modal" id="folderForm" autocomplete="off" aria-labelledby="folderTitle" style="width:min(420px,100%)">
+    <h2 id="folderTitle">Ny mapp</h2>
+    <p class="muted" id="folderWhere" hidden></p>
+    <label class="field"><span data-i18n="folderName">Namn</span><input type="text" id="folderName" maxlength="60" spellcheck="false"></label>
+    <div class="modal-foot"><span class="spacer"></span><button class="btn" type="button" data-act="close-folder" data-i18n="cancel">Avbryt</button><button class="btn primary" type="submit" data-i18n="save">Spara</button></div>
+  </form>
 </div>
 
 <!-- insert a link into a note -->
@@ -3667,7 +3714,7 @@ function applyLang() {
 // Sync through one shared save file (e.g. in OneDrive) used by several browsers or computers.
 // Every reminder and note carries `updated` (set whenever it changes) and a deletion leaves a tombstone in
 // `deleted` (id -> time), so the two sides combine item by item: the newest version of each item wins.
-const SHARED_SETTINGS = ['sound', 'icsOnSave', 'mono', 'utcClock', 'lang', 'theme', 'palette', 'alert'];
+const SHARED_SETTINGS = ['sound', 'icsOnSave', 'mono', 'utcClock', 'lang', 'theme', 'palette', 'alert', 'noteFolders'];
 const TOMBSTONE_MS = 90 * 86400000;
 const itemStamp = x => x.updated || x.modified || x.created || 0;
 const sharedSettings = st => { const o = {}; for (const k of SHARED_SETTINGS) o[k] = (st || {})[k]; return o; };
@@ -5177,27 +5224,286 @@ setInterval(() => {
 // ---------------------------------------------------------------- notes
 let curNote = null, noteTimer = null;
 const noteTitle = n => { const l = (n.text || '').split('\n').map(x => x.trim().replace(/^#+\s*/, '')).filter(Boolean); return l[0] ? l[0].slice(0, 80) : t('noteEmpty'); };
-const notePreviewText = n => { const l = (n.text || '').split('\n').map(x => x.trim()).filter(Boolean); return (l[1] || '').replace(/^[#>*\-\s]+/, ''); };
 // Notes in the trash (n.trashed) and saved templates (n.template) stay in S.notes so they sync like any edit.
 // A note you shared keeps its earlier, private versions in the original note, hidden (n.sharedAs = the shared id).
 const isLive = n => !n.trashed && !n.template && !n.sharedAs;
 const liveNotes = () => S.notes.filter(isLive);
-function sortedNotes() { return liveNotes().sort((a, b) => (b.pinned - a.pinned) || (b.modified - a.modified)); }
+// ---------------------------------------------------------------- notes: folders, sorting and views (M19)
+// A note's folder is a path on the note (n.folder = "Arbete/Projekt"), so it syncs with the note. Folders with no
+// notes yet are kept in S.settings.noteFolders. Which folder is open, the sort and the view are per device.
+Object.assign(T.en, {
+  noteFolders: 'Folders', noteFoldersTitle: 'Show or hide the folders', noteAll: 'All notes', folderNew: 'New folder', folderNewIn: 'New folder inside',
+  folderRename: 'Rename', folderMove: 'Move folder', folderDelete: 'Delete folder', folderMenu: p => 'Options for ' + p, folderName: 'Name',
+  folderIn: p => 'Inside ' + p, folderTop: 'Top level', folderExists: 'There is already a folder with that name here.', folderNeedName: 'Give the folder a name.',
+  folderDeleted: (n, to) => `Folder “${n}” deleted. Its notes are now in ${to}.`, folderTw: 'Open or close',
+  noFolder: 'No folder', noteFolderTitle: 'Move this note to a folder', noteMoved: to => 'Moved to ' + to, folderMoveTo: 'Move to',
+  noteSortTitle: 'Sort the notes', sortShort: { modified: 'Changed', created: 'Created', title: 'A–Z' }, sortModified: 'Last changed', sortCreated: 'Newest first', sortTitle: 'Title A–Z',
+  noteViewAria: 'Show the notes as', viewList: 'List', viewCards: 'Cards', viewCompact: 'Compact', searchAll: 'Searching in all folders',
+  folderEmpty: 'No notes in this folder yet. Drag notes here, or write a new one.',
+});
+Object.assign(T.sv, {
+  noteFolders: 'Mappar', noteFoldersTitle: 'Visa eller dölj mapparna', noteAll: 'Alla anteckningar', folderNew: 'Ny mapp', folderNewIn: 'Ny mapp i den här',
+  folderRename: 'Byt namn', folderMove: 'Flytta mappen', folderDelete: 'Ta bort mappen', folderMenu: p => 'Val för ' + p, folderName: 'Namn',
+  folderIn: p => 'I ' + p, folderTop: 'Översta nivån', folderExists: 'Det finns redan en mapp med det namnet här.', folderNeedName: 'Ge mappen ett namn.',
+  folderDeleted: (n, to) => `Mappen ”${n}” togs bort. Anteckningarna ligger nu i ${to}.`, folderTw: 'Öppna eller stäng',
+  noFolder: 'Ingen mapp', noteFolderTitle: 'Flytta anteckningen till en mapp', noteMoved: to => 'Flyttad till ' + to, folderMoveTo: 'Flytta till',
+  noteSortTitle: 'Sortera anteckningarna', sortShort: { modified: 'Ändrad', created: 'Skapad', title: 'A–Ö' }, sortModified: 'Senast ändrad', sortCreated: 'Senast skapad', sortTitle: 'Titel A–Ö',
+  noteViewAria: 'Visa anteckningarna som', viewList: 'Lista', viewCards: 'Kort', viewCompact: 'Kompakt', searchAll: 'Söker i alla mappar',
+  folderEmpty: 'Inga anteckningar i mappen än. Dra hit anteckningar, eller skriv en ny.',
+});
+const NF = () => (typeof PingNotes !== 'undefined' ? PingNotes.Folders : null);
+const localGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
+const localSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+let noteFolder = localGet('ping.noteFolder', '') || null;          // the open folder; null: all notes
+const noteSort = () => { const s = localGet('ping.noteSort', 'modified'); return ['modified', 'created', 'title'].includes(s) ? s : 'modified'; };
+const noteView = () => { const v = localGet('ping.noteView', 'list'); return ['list', 'cards', 'compact'].includes(v) ? v : 'list'; };
+const noteTreeShown = () => localGet('ping.noteTree', '1') !== '0';
+const noteShut = () => { try { return new Set(JSON.parse(localGet('ping.noteShut', '[]'))); } catch (e) { return new Set(); } };
+const folderCollator = new Intl.Collator('sv', { sensitivity: 'base', numeric: true });
+const folderOf = n => (NF() ? NF().normPath(n && n.folder) : '');
+// the kept list, whatever came from another device or an imported file: only text paths
+const keptFolders = () => (Array.isArray(S.settings.noteFolders) ? S.settings.noteFolders.filter(p => typeof p === 'string') : []);
+const folderLabel = p => (p ? p.split('/').join(' › ') : t('noFolder'));
+function allFolders() {
+  const F = NF(); if (!F) return [];
+  return F.folderList([...liveNotes().map(n => n.folder), ...keptFolders()], folderCollator.compare);
+}
+// The kept list holds only folders that would otherwise vanish (no notes in them or below).
+function keepFolders(paths) {
+  const F = NF(), used = new Set();
+  for (const n of liveNotes()) for (let p = folderOf(n); p; p = F.parentOf(p)) used.add(p);
+  const keep = [...new Set(paths.map(F.normPath).filter(p => p && !used.has(p)))];
+  // a kept folder's parents don't need their own entry
+  const out = keep.filter(p => !keep.some(q => q !== p && F.inside(q, p))).sort();
+  if (out.length) S.settings.noteFolders = out; else delete S.settings.noteFolders;
+}
+function setNoteFolder(n, path) {
+  const p = NF().normPath(path);
+  if (p) n.folder = p; else delete n.folder;
+}
+// New notes go into the folder that is open.
+const newNoteFields = () => (noteFolder ? { folder: noteFolder } : {});
+
+function sortedNotes() {
+  const s = noteSort();
+  const by = s === 'title' ? (a, b) => folderCollator.compare(noteTitle(a), noteTitle(b)) || (b.modified - a.modified)
+    : s === 'created' ? (a, b) => (b.created || 0) - (a.created || 0) : (a, b) => b.modified - a.modified;
+  return liveNotes().sort((a, b) => (b.pinned - a.pinned) || by(a, b));
+}
+const notePreviewLines = (n, k) => (n.text || '').split('\n').map(x => x.trim()).filter(Boolean).slice(1, 1 + k)
+  .map(l => l.replace(/^(?:#{1,6}\s+|>\s*|[*+-]\s+|\d+[.)]\s+|\[[ xX]\]\s*)+/, '').replace(/[*_~`]/g, '').replace(/!\[([^\]]*)\]\([^)]*\)/g, '🖼 $1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
+  .filter(l => !/^\|?\s*:?-{3,}/.test(l) && !/^```/.test(l));
+function noteItemHtml(n, view, showFolder) {
+  const tg = noteTags(n).slice(0, 4).map(x => '#' + x).join(' '), f = folderOf(n);
+  const title = `${n.pinned ? '📌 ' : ''}${n.shared ? `<span title="${esc(t('noteSharedTitle'))}">👥</span> ` : ''}${esc(noteTitle(n))}`;
+  const where = showFolder && f ? `<span class="nfold">📁 ${esc(NF().nameOf(f))}</span>` : '';
+  const attrs = `role="option" data-id="${n.id}" aria-selected="${curNote && curNote.id === n.id}" draggable="true"`;
+  if (view === 'compact') return `<li ${attrs}><div class="nt">${title}</div>${where}<span class="nd">${esc(fmtWhen(new Date(n.modified)))}</span></li>`;
+  if (view === 'cards') {
+    const lines = notePreviewLines(n, 4);
+    return `<li ${attrs}><div class="nt">${title}</div>${lines.length ? `<div class="npv">${lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>` : ''}
+      <div class="ns">${esc(fmtWhen(new Date(n.modified)))}${where ? ' · ' + where : ''}</div>${tg ? `<div class="ntags">${esc(tg)}</div>` : ''}</li>`;
+  }
+  return `<li ${attrs}><div class="nt">${title}</div><div class="ns">${esc(fmtWhen(new Date(n.modified)))}${where ? ' · ' + where : ''}${notePreviewLines(n, 1)[0] ? ' · ' + esc(notePreviewLines(n, 1)[0]) : ''}</div>${tg ? `<div class="ntags">${esc(tg)}</div>` : ''}</li>`;
+}
 function renderNotes() {
+  const F = NF();
   const q = $('noteSearch').value.trim().toLowerCase();
-  const all = sortedNotes();
-  renderNoteTagbar(all);
-  const list = all.filter(n => (!q || (n.text || '').toLowerCase().includes(q)) && (!noteTagFilter || noteTags(n).includes(noteTagFilter)));
-  $('noteList').innerHTML = list.length ? list.map(n => {
-    const tg = noteTags(n).slice(0, 4).map(x => '#' + x).join(' ');
-    return `<li role="option" data-id="${n.id}" aria-selected="${curNote && curNote.id === n.id}">
-      <div class="nt">${n.pinned ? '📌 ' : ''}${n.shared ? `<span title="${esc(t('noteSharedTitle'))}">👥</span> ` : ''}${esc(noteTitle(n))}</div><div class="ns">${esc(fmtWhen(new Date(n.modified)))}${notePreviewText(n) ? ' · ' + esc(notePreviewText(n)) : ''}</div>${tg ? `<div class="ntags">${esc(tg)}</div>` : ''}</li>`;
-  }).join('') : `<li style="cursor:default;color:var(--muted)">${esc(t(q || noteTagFilter ? 'noNotesMatch' : 'noNotes'))}</li>`;
-  ['delNoteBtn', 'noteRemindBtn', 'notePinBtn', 'noteShareBtn', 'noteHistBtn'].forEach(id => $(id).disabled = !curNote);
+  const all = sortedNotes(), folders = allFolders();
+  if (noteFolder && !folders.includes(noteFolder)) noteFolder = null;          // renamed or removed (maybe on another device)
+  // A search looks in every folder; otherwise the open folder (with the folders inside it) is shown.
+  const inFolder = q || !noteFolder || !F ? all : all.filter(n => F.inside(folderOf(n), noteFolder));
+  renderNoteTagbar(inFolder);
+  renderNoteOrg(all, folders);
+  const list = inFolder.filter(n => (!q || (n.text || '').toLowerCase().includes(q)) && (!noteTagFilter || noteTags(n).includes(noteTagFilter)));
+  const view = noteView();
+  $('noteList').className = 'note-list' + (view === 'list' ? '' : ' ' + view);
+  $('view-notes').querySelector('.notes').classList.toggle('cards-view', view === 'cards');
+  const empty = q || noteTagFilter ? t('noNotesMatch') : noteFolder ? t('folderEmpty') : t('noNotes');
+  $('noteList').innerHTML = (q && noteFolder ? `<li class="nhint" aria-disabled="true">${esc(t('searchAll'))}</li>` : '')
+    + (list.length ? list.map(n => noteItemHtml(n, view, !!q || folderOf(n) !== (noteFolder || ''))).join('')
+      : `<li class="nhint" aria-disabled="true">${esc(empty)}</li>`);
+  ['delNoteBtn', 'noteRemindBtn', 'notePinBtn', 'noteShareBtn', 'noteHistBtn', 'noteFolderBtn'].forEach(id => $(id).disabled = !curNote);
   $('notePinBtn').textContent = t(curNote && curNote.pinned ? 'unpin' : 'pin');
+  const cf = curNote ? folderOf(curNote) : '';
+  $('noteFolderBtn').textContent = '📁 ' + (cf ? F.nameOf(cf) : t('noFolder'));
+  $('noteFolderBtn').title = t('noteFolderTitle') + (cf ? ' (' + folderLabel(cf) + ')' : '');
   $('trashBtn').textContent = t('trashBtn', S.notes.filter(n => n.trashed).length);
   $('dataCount').textContent = t('dataCount', S.reminders.length, liveNotes().length);
 }
+function renderNoteOrg(all, folders) {
+  const F = NF(), org = $('noteOrg'), tree = $('noteTree');
+  if (!F) { org.hidden = tree.hidden = true; return; }
+  const sort = noteSort(), view = noteView(), shown = noteTreeShown();
+  const sortName = t('sortShort')[sort], sortLong = { modified: t('sortModified'), created: t('sortCreated'), title: t('sortTitle') }[sort];
+  org.innerHTML = `<button class="btn sm ghost" type="button" data-act="note-tree" aria-expanded="${shown}" title="${esc(t('noteFoldersTitle'))}">📁 ${esc(noteFolder ? F.nameOf(noteFolder) : t('noteFolders'))}</button>
+    <span class="spacer"></span>
+    <button class="btn sm ghost" type="button" data-act="note-sort" title="${esc(t('noteSortTitle') + ': ' + sortLong)}" aria-label="${esc(t('noteSortTitle') + ': ' + sortLong)}">⇅ ${esc(sortName)}</button>
+    <span class="seg" role="group" aria-label="${esc(t('noteViewAria'))}">${[['list', '☰', 'viewList'], ['cards', '▦', 'viewCards'], ['compact', '≡', 'viewCompact']]
+      .map(([v, ic, k]) => `<button type="button" data-note-view="${v}" aria-pressed="${v === view}" title="${esc(t(k))}" aria-label="${esc(t(k))}">${ic}</button>`).join('')}</span>`;
+  tree.hidden = !shown;
+  if (!shown) return;
+  const counts = F.folderCounts(all.map(n => n.folder)), shut = noteShut();
+  const hasKids = p => folders.some(q => F.parentOf(q) === p);
+  const rows = !folders.length ? [] : [`<div class="nf" role="treeitem" tabindex="0" data-folder="" aria-selected="${!noteFolder}"><span class="nf-tw"></span><span class="nf-name">🗂 ${esc(t('noteAll'))}</span><span class="nf-n">${counts[''] || 0}</span></div>`];
+  for (const p of folders) {
+    let hidden = false; for (let a = F.parentOf(p); a; a = F.parentOf(a)) if (shut.has(a)) hidden = true;
+    if (hidden) continue;
+    const kids = hasKids(p), open = !shut.has(p);
+    rows.push(`<div class="nf" role="treeitem" tabindex="-1" data-folder="${esc(p)}" aria-selected="${noteFolder === p}" aria-level="${F.depthOf(p) + 2}"${kids ? ` aria-expanded="${open}"` : ''} style="--d:${F.depthOf(p) + 1}">`
+      + (kids ? `<button type="button" class="nf-tw" data-folder-tw tabindex="-1" aria-label="${esc(t('folderTw'))}">${open ? '▾' : '▸'}</button>` : '<span class="nf-tw"></span>')
+      + `<span class="nf-name">📁 ${esc(F.nameOf(p))}</span><span class="nf-n">${counts[p] || 0}</span>`
+      + `<button type="button" class="nf-more" data-folder-more tabindex="-1" aria-label="${esc(t('folderMenu', F.nameOf(p)))}" title="${esc(t('folderMenu', F.nameOf(p)))}">⋯</button></div>`);
+  }
+  rows.push(`<button type="button" class="nf-add" data-act="folder-new">＋ ${esc(t('folderNew'))}</button>`);
+  tree.innerHTML = rows.join('');
+}
+function openNoteFolder(p) {
+  noteFolder = p || null; localSet('ping.noteFolder', noteFolder || '');
+  noteTagFilter = null; renderNotes();
+}
+// ---- the name dialog (new folder, rename)
+let folderDlgDone = null;
+function folderDlg(title, where, value, done) {
+  $('folderTitle').textContent = title;
+  $('folderWhere').textContent = where; $('folderWhere').hidden = !where;
+  $('folderName').value = value || '';
+  folderDlgDone = done; $('folderDlg').hidden = false;
+  setTimeout(() => { $('folderName').focus(); $('folderName').select(); }, 0);
+}
+function closeFolderDlg() { $('folderDlg').hidden = true; folderDlgDone = null; }
+$('folderDlg').addEventListener('mousedown', e => { if (e.target === $('folderDlg')) closeFolderDlg(); });
+$('folderForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = NF().cleanName($('folderName').value);
+  if (!name) { toast(t('folderNeedName')); $('folderName').focus(); return; }
+  const f = folderDlgDone; if (f && f(name) === false) { $('folderName').focus(); return; }
+  closeFolderDlg();
+});
+// A new folder (inside `parent`); then(path) runs once it exists.
+function newFolder(parent, then) {
+  folderDlg(t('folderNew'), parent ? t('folderIn', folderLabel(parent)) : '', '', name => {
+    if (NF().nameTaken(allFolders(), parent, name)) { toast(t('folderExists')); return false; }
+    const p = (parent ? parent + '/' : '') + name;
+    keepFolders([...keptFolders(), p]);
+    if (then) then(p); else { save(); openNoteFolder(p); }
+  });
+}
+// Everything with a path inside `from` moves to `to` (rename, move, or a folder removed: to its parent).
+function folderUndoPoint() {
+  const notes = new Map(S.notes.map(n => [n, n.folder])), kept = keptFolders().length ? keptFolders() : null, open = noteFolder;
+  return () => {
+    for (const [n, f] of notes) { if (f === undefined) delete n.folder; else n.folder = f; }
+    if (kept) S.settings.noteFolders = kept; else delete S.settings.noteFolders;
+    noteFolder = open; save(); renderNotes();
+  };
+}
+function moveFolderPaths(from, to) {
+  const F = NF();
+  for (const n of S.notes) { const f = folderOf(n); if (f && F.inside(f, from)) setNoteFolder(n, F.renamePath(f, from, to)); }
+  keepFolders(keptFolders().map(p => F.renamePath(F.normPath(p), from, to)));
+  if (noteFolder && F.inside(noteFolder, from)) { noteFolder = F.renamePath(noteFolder, from, to) || null; localSet('ping.noteFolder', noteFolder || ''); }
+  save(); renderNotes();
+}
+function renameFolder(p) {
+  const F = NF(), parent = F.parentOf(p);
+  folderDlg(t('folderRename'), parent ? t('folderIn', folderLabel(parent)) : '', F.nameOf(p), name => {
+    if (name === F.nameOf(p)) return;
+    if (name.toLowerCase() !== F.nameOf(p).toLowerCase() && F.nameTaken(allFolders(), parent, name)) { toast(t('folderExists')); return false; }
+    moveFolderPaths(p, (parent ? parent + '/' : '') + name);
+  });
+}
+function deleteFolder(p) {
+  const F = NF(), undo = folderUndoPoint(), to = F.parentOf(p);
+  moveFolderPaths(p, to);
+  toast(t('folderDeleted', F.nameOf(p), to ? folderLabel(to) : t('noteAll').toLowerCase()), t('undo'), undo);
+}
+function moveFolderMenu(anchor, p) {
+  const F = NF(), targets = ['', ...allFolders()].filter(q => F.movedPath(p, q));
+  openPop(anchor, targets.map(q => [(q ? '  '.repeat(F.depthOf(q)) + '📁 ' + F.nameOf(q) : '⤒ ' + t('folderTop')), () => {
+    const to = F.movedPath(p, q);
+    if (allFolders().some(x => x.toLowerCase() === to.toLowerCase())) { toast(t('folderExists')); return; }
+    moveFolderPaths(p, to);
+  }]));
+}
+function folderMenu(anchor, p) {
+  openPop(anchor, [
+    ['＋ ' + t('folderNewIn'), () => newFolder(p)],
+    ['✎ ' + t('folderRename'), () => renameFolder(p)],
+    ['↦ ' + t('folderMove') + '…', () => moveFolderMenu(anchor, p)],
+    ['🗑 ' + t('folderDelete'), () => deleteFolder(p), { danger: true }],
+  ]);
+}
+// ---- moving notes: drag onto a folder, or the 📁 button above the note
+function moveNote(n, path) {
+  if (!n || folderOf(n) === NF().normPath(path)) return;
+  const was = n.folder;
+  setNoteFolder(n, path); keepFolders([...keptFolders(), ...(was ? [was] : [])]);
+  save(); renderNotes();
+  toast(t('noteMoved', path ? folderLabel(path) : t('noFolder').toLowerCase()), t('undo'), () => {
+    if (was === undefined) delete n.folder; else n.folder = was;
+    keepFolders(keptFolders()); save(); renderNotes();
+  });
+}
+function noteFolderMenu(anchor) {
+  const F = NF(), n = curNote; if (!n || !F) return;
+  const cur = folderOf(n);
+  openPop(anchor, [
+    ...['', ...allFolders()].map(p => [(p === cur ? '● ' : '') + (p ? '  '.repeat(F.depthOf(p)) + '📁 ' + F.nameOf(p) : t('noFolder')), () => moveNote(n, p)]),
+    ['＋ ' + t('folderNew') + '…', () => newFolder(noteFolder, p => moveNote(n, p))],
+  ]);
+}
+$('noteOrg').addEventListener('click', e => {
+  const v = e.target.closest('[data-note-view]');
+  if (v) { localSet('ping.noteView', v.dataset.noteView); renderNotes(); }
+});
+$('noteTree').addEventListener('click', e => {
+  const row = e.target.closest('.nf'); if (!row) return;
+  const p = row.dataset.folder;
+  if (e.target.closest('[data-folder-tw]')) {
+    const s = noteShut(); s.has(p) ? s.delete(p) : s.add(p); localSet('ping.noteShut', JSON.stringify([...s])); renderNotes();
+    return;
+  }
+  if (e.target.closest('[data-folder-more]')) { folderMenu(e.target.closest('[data-folder-more]'), p); return; }
+  openNoteFolder(p);
+  const r = $('noteTree').querySelector(`.nf[data-folder="${CSS.escape(p)}"]`); if (r) r.focus();
+});
+// Arrow keys walk the folders; right and left open and close; Enter opens a folder.
+$('noteTree').addEventListener('keydown', e => {
+  const row = e.target.closest('.nf'); if (!row || e.target !== row) return;
+  const rows = [...$('noteTree').querySelectorAll('.nf')], i = rows.indexOf(row), p = row.dataset.folder;
+  const go = r => { if (!r) return; rows.forEach(x => { x.tabIndex = -1; }); r.tabIndex = 0; r.focus(); };
+  if (e.key === 'ArrowDown') go(rows[i + 1]);
+  else if (e.key === 'ArrowUp') go(rows[i - 1]);
+  else if (e.key === 'Home') go(rows[0]);
+  else if (e.key === 'End') go(rows[rows.length - 1]);
+  else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && row.hasAttribute('aria-expanded')) {
+    const s = noteShut(), open = e.key === 'ArrowRight';
+    if (open === s.has(p)) { open ? s.delete(p) : s.add(p); localSet('ping.noteShut', JSON.stringify([...s])); renderNotes(); go($('noteTree').querySelector(`.nf[data-folder="${CSS.escape(p)}"]`)); }
+  } else if (e.key === 'Enter' || e.key === ' ') { openNoteFolder(p); go($('noteTree').querySelector(`.nf[data-folder="${CSS.escape(p)}"]`)); }
+  else if (e.key === 'F2' && p) renameFolder(p);
+  else if (e.key === 'ContextMenu' && p) folderMenu(row, p);
+  else return;
+  e.preventDefault();
+});
+// drag a note from the list onto a folder ("All notes" takes it out of its folder)
+$('noteList').addEventListener('dragstart', e => {
+  const li = e.target.closest && e.target.closest('li[data-id]'); if (!li || !NF()) return;
+  e.dataTransfer.setData('application/x-ping-note', li.dataset.id); e.dataTransfer.setData('text/plain', noteTitle(S.notes.find(n => n.id === li.dataset.id) || {}));
+  e.dataTransfer.effectAllowed = 'move'; $('noteTree').classList.add('dragging');
+});
+$('noteList').addEventListener('dragend', () => { $('noteTree').classList.remove('dragging'); $('noteTree').querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+$('noteTree').addEventListener('dragover', e => {
+  const row = e.target.closest('.nf'); if (!row || !e.dataTransfer.types.includes('application/x-ping-note')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  $('noteTree').querySelectorAll('.drop').forEach(x => x !== row && x.classList.remove('drop')); row.classList.add('drop');
+});
+$('noteTree').addEventListener('dragleave', e => { const row = e.target.closest('.nf'); if (row && !row.contains(e.relatedTarget)) row.classList.remove('drop'); });
+$('noteTree').addEventListener('drop', e => {
+  const row = e.target.closest('.nf'), id = e.dataTransfer.getData('application/x-ping-note'); if (!row || !id) return;
+  e.preventDefault(); row.classList.remove('drop'); $('noteTree').classList.remove('dragging');
+  moveNote(S.notes.find(n => n.id === id), row.dataset.folder);
+});
 // ---------------------------------------------------------------- notes: the editor
 // The open note is one formatted page you type in (src/notes/editor.mjs, in packs/notes.js): Ctrl+A, selecting and
 // copying work as anywhere else. The note is still kept as Markdown: the page is written back into curNote.text a
@@ -5232,7 +5538,7 @@ function noteSync() {
 }
 function noteChanged() {
   if (noteReadOnly()) { NE.setText(curNote.text, { keep: true }); return; }
-  if (!curNote) { curNote = { id: uid(), text: '', created: Date.now(), modified: Date.now(), pinned: false }; S.notes.unshift(curNote); }
+  if (!curNote) { curNote = { id: uid(), text: '', created: Date.now(), modified: Date.now(), pinned: false, ...newNoteFields() }; S.notes.unshift(curNote); }
   snapshotNote(curNote);                 // keeps the version from before this editing session
   noteDirty = true; curNote.modified = Date.now();
   if (!popEl.hidden && popEl.dataset.soft) closePop();
@@ -5494,7 +5800,7 @@ function newNote(text) {
   notesScreen(true);
   $('noteSearch').value = '';
   if (text) {
-    curNote = { id: uid(), text, created: Date.now(), modified: Date.now(), pinned: false };
+    curNote = { id: uid(), text, created: Date.now(), modified: Date.now(), pinned: false, ...newNoteFields() };
     S.notes.unshift(curNote); save(); loadNote(curNote);
   } else {
     curNote = null; if (NE) NE.setText('');
@@ -8735,6 +9041,11 @@ document.addEventListener('click', e => {
       ['― ' + t('fmtHr'), () => applyFmt('hr')], ['📅 ' + t('fmtDate'), () => applyFmt('date')]], { noFocus: true }); break;
     case 'note-block': noteBlockMenu(b); break;
     case 'close-link': closeLinkDlg(); break;
+    case 'close-folder': closeFolderDlg(); break;
+    case 'note-tree': localSet('ping.noteTree', noteTreeShown() ? '0' : '1'); renderNotes(); break;
+    case 'note-sort': openPop(b, [['modified', 'sortModified'], ['created', 'sortCreated'], ['title', 'sortTitle']].map(([v, k]) => [(noteSort() === v ? '● ' : '') + t(k), () => { localSet('ping.noteSort', v); renderNotes(); }])); break;
+    case 'folder-new': newFolder(noteFolder); break;
+    case 'note-folder': noteFolderMenu(b); break;
     case 'find-open': openFind(); break;
     case 'restore-go': doRestore(); break;
     case 'close-restore': pendingRestore = null; $('restoreDlg').hidden = true; break;
@@ -9092,6 +9403,7 @@ document.addEventListener('keydown', e => {
     else if (!$('supportDlg').hidden) { if (!SUP.busy) supportClose(); }
     else if (!$('codeDlg').hidden) closeCodeDlg();
     else if (!$('linkDlg').hidden) closeLinkDlg();
+    else if (!$('folderDlg').hidden) closeFolderDlg();
     else if (!$('restoreDlg').hidden) { pendingRestore = null; $('restoreDlg').hidden = true; }
     else if (!$('moveDlg').hidden) $('moveDlg').hidden = true;
     else if (!$('acctDlg').hidden) $('acctDlg').hidden = true;
@@ -9111,7 +9423,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm' && currentTab() === 'notes' && $('editor').hidden) { e.preventDefault(); markAllSugs(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f' && currentTab() === 'notes' && $('editor').hidden && $('codeDlg').hidden) { e.preventDefault(); openFind(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || typing(document.activeElement) || !$('editor').hidden || !$('keysDlg').hidden
-      || !$('setupDlg').hidden || !$('lockDlg').hidden || !$('startupDlg').hidden || !$('codeDlg').hidden || !$('linkDlg').hidden || !$('histDlg').hidden || !$('trashDlg').hidden || !$('restoreDlg').hidden || !$('supportDlg').hidden || !isActiveWindow) return;
+      || !$('setupDlg').hidden || !$('lockDlg').hidden || !$('startupDlg').hidden || !$('codeDlg').hidden || !$('linkDlg').hidden || !$('folderDlg').hidden || !$('histDlg').hidden || !$('trashDlg').hidden || !$('restoreDlg').hidden || !$('supportDlg').hidden || !isActiveWindow) return;
   if (e.key === '?') { $('keysDlg').hidden = false; return; }
   if (currentTab() === 'board') return;   // the whiteboard has its own keys
   if (e.key === '1') return showTab('reminders');
@@ -10798,8 +11110,8 @@ async function sharedPush(c, n) {
 function sharedToOwn(n) {
   S.notes = S.notes.filter(x => x !== n);
   let old = S.notes.find(x => x.sharedAs === n.id) || (n.shared.from && S.notes.find(x => x.id === n.shared.from));
-  if (old) { old.text = n.text; old.history = mergeHistory(old.history, n.history); old.sharedAs = null; old.trashed = null; old.modified = Date.now(); }
-  else { old = { id: 'own-' + n.id.slice(3), text: n.text, created: n.created, modified: Date.now(), pinned: !!n.pinned, history: n.history || [] }; S.notes.unshift(old); }
+  if (old) { old.text = n.text; old.history = mergeHistory(old.history, n.history); old.sharedAs = null; old.trashed = null; old.modified = Date.now(); if (n.folder) old.folder = n.folder; else delete old.folder; }
+  else { old = { id: 'own-' + n.id.slice(3), text: n.text, created: n.created, modified: Date.now(), pinned: !!n.pinned, history: n.history || [], ...(n.folder ? { folder: n.folder } : {}) }; S.notes.unshift(old); }
   if (curNote === n) curNote = old;
   return old;
 }
@@ -10807,7 +11119,7 @@ function sharedToOwn(n) {
 function sharedToTrash(n, keep) {
   S.notes = S.notes.filter(x => x !== n);
   const id = 'kopia-' + n.id.slice(3);
-  if (!S.notes.some(x => x.id === id)) S.notes.unshift({ id, text: n.text, created: n.created, modified: Date.now(), pinned: false, history: n.history || [], trashed: keep ? null : Date.now() });
+  if (!S.notes.some(x => x.id === id)) S.notes.unshift({ id, text: n.text, created: n.created, modified: Date.now(), pinned: false, history: n.history || [], trashed: keep ? null : Date.now(), ...(n.folder ? { folder: n.folder } : {}) });
   if (curNote === n) curNote = keep ? S.notes.find(x => x.id === id) : null;
 }
 async function sharedSync(c, oneId = null) {
@@ -10987,7 +11299,7 @@ async function noteShareDo(k) {
       const id = 'sh-' + Board.rid(20);
       const { error } = await c.rpc('shared_note_create', { id, data: { text: n.text || '', history: [] }, members });
       if (error) { toast(acctErr(error)); return; }
-      const sn = { id, text: n.text || '', created: n.created || Date.now(), modified: Date.now(), pinned: !!n.pinned, history: [],
+      const sn = { id, text: n.text || '', created: n.created || Date.now(), modified: Date.now(), pinned: !!n.pinned, history: [], ...(n.folder ? { folder: n.folder } : {}),
         shared: { rev: 1, base: n.text || '', hist: '', role: 'owner', owner: acct.profile.username, people: [], from: n.id } };
       n.sharedAs = id;                                  // the original keeps the earlier versions, privately
       S.notes.unshift(sn); curNote = null; save(); loadNote(sn);

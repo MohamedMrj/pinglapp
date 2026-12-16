@@ -50,3 +50,23 @@ Ctrl+Enter leaves a code block. Typing `# `, `- `, `1. `, `[ ] `, `> `, ` ``` `,
 ### Not done
 
 - Attaching files that are not pictures. This waits for the owner, because of storage cost and what may be stored.
+
+## Folders, sorting and views (M19)
+
+- **A folder is a path on the note**: `n.folder = "Arbete/Projekt"`. It syncs with the note (file, account) like any
+  other change to it, so a note never loses its place, even when two devices disagree about the list of folders.
+- **Empty folders** are kept in `S.settings.noteFolders`, which syncs with the settings (`SHARED_SETTINGS`). An older
+  app version drops that key when it saves the settings. Then only empty folders are lost, never a note's folder.
+  `keepFolders()` keeps the list down to folders that have no notes.
+- The path rules are in `src/notes/folders.mjs` (`PingNotes.Folders`), unit-tested in `tests/notes.folders.test.mjs`:
+  no `/` in a name, at most 60 characters, and names compared without case within one parent folder.
+- Renaming, moving or deleting a folder rewrites the paths of the notes inside it. Deleting a folder moves what was in it
+  up one level; no note is ever deleted, and Ångra puts everything back.
+- A folder shows its own notes and those of the folders inside it. A search looks in all folders. New notes go into
+  the open folder. Shared notes can be put in a folder too, but only on this device (the folder is not shared).
+- Notes are moved by dragging them onto a folder (`application/x-ping-note`), or with the 📁 button above the note,
+  which also works on phones and with the keyboard. In the folder list, the arrow keys move between folders, right and
+  left open and close one, Enter opens it, F2 renames it and the context-menu key opens its menu.
+- Per device (localStorage): the open folder (`ping.noteFolder`), closed folders (`ping.noteShut`), the sort
+  (`ping.noteSort`: changed, created, title), the view (`ping.noteView`: list, cards, compact) and whether the folders
+  are shown (`ping.noteTree`). Pinned notes always come first.

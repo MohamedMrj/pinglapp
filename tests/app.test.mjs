@@ -1080,6 +1080,165 @@ test('notes: find marks every match, steps through them and selects the one you 
   await ctx.close();
 });
 
+// ------------------------------------------------------------------ notes: folders, sorting and views (M19)
+const FOLDER_NOTES = [
+  { id: 'a', text: '# Budget\n\nSiffror för #ekonomi', created: 3, modified: 30, folder: 'Arbete' },
+  { id: 'b', text: '# Sprint\n\n- [ ] demo\n- [ ] #ekonomi rapport', created: 2, modified: 20, folder: 'Arbete/Projekt' },
+  { id: 'c', text: '# Ärtsoppa\n\nTorsdag', created: 1, modified: 10 },
+  { id: 'd', text: '# Anteckning utan mapp\n\nHej #privat', created: 4, modified: 5 },
+];
+const listIds = page => page.locator('#noteList li[data-id]').evaluateAll(l => l.map(x => x.dataset.id));
+const treeRows = page => page.locator('#noteTree .nf').evaluateAll(l => l.map(x => x.dataset.folder + ':' + x.querySelector('.nf-n').textContent));
+
+test('notes folders: a tree with counts; a folder shows its notes and its own folders; search looks in all folders', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: FOLDER_NOTES } });
+  await tab(page, 'notes');
+  assert.deepEqual(await treeRows(page), [':4', 'Arbete:2', 'Arbete/Projekt:1']);
+  await page.click('#noteTree .nf[data-folder="Arbete"]');
+  assert.deepEqual(await listIds(page), ['a', 'b']);
+  assert.match(await page.locator('#noteList li[data-id="b"] .nfold').innerText(), /Projekt/, 'a note further in says where it is');
+  assert.equal(await page.locator('#noteList li[data-id="a"] .nfold').count(), 0);
+  assert.deepEqual(await page.locator('#noteTagbar button').allInnerTexts(), ['#ekonomi 2'], 'only the tags of this folder');
+  await page.click('#noteTree .nf[data-folder="Arbete/Projekt"]');
+  assert.deepEqual(await listIds(page), ['b']);
+  // closing a folder hides the folders inside it
+  await page.click('#noteTree .nf[data-folder="Arbete"] [data-folder-tw]');
+  assert.deepEqual(await treeRows(page), [':4', 'Arbete:2']);
+  await page.click('#noteTree .nf[data-folder="Arbete"] [data-folder-tw]');
+  // a search looks everywhere
+  await page.click('#noteTree .nf[data-folder="Arbete/Projekt"]');
+  await page.fill('#noteSearch', 'torsdag');
+  assert.deepEqual(await listIds(page), ['c']);
+  assert.match(await page.locator('#noteList li.nhint').innerText(), /alla mappar/);
+  await page.fill('#noteSearch', '');
+  // the open folder is remembered on this device
+  await page.reload(); await tab(page, 'notes');
+  assert.deepEqual(await listIds(page), ['b']);
+  assert.match(await page.innerText('#noteOrg [data-act="note-tree"]'), /Projekt/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes folders: make, rename, move and delete folders; nothing is lost and deleting can be undone', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: FOLDER_NOTES } });
+  await tab(page, 'notes');
+  // a new folder at the top
+  await page.click('#noteTree [data-act="folder-new"]');
+  await page.fill('#folderName', ' Hem / Kök ');
+  await page.press('#folderName', 'Enter');
+  assert.equal(await page.isVisible('#folderDlg'), false);
+  assert.ok((await treeRows(page)).includes('Hem Kök:0'), 'a slash cannot make a folder by accident');
+  assert.deepEqual((await stored(page)).settings.noteFolders, ['Hem Kök'], 'an empty folder is kept (and syncs)');
+  assert.match(await page.locator('#noteList li.nhint').innerText(), /Inga anteckningar i mappen/);
+  // the same name twice is refused
+  await page.evaluate(() => openNoteFolder(null));
+  await page.click('#noteTree [data-act="folder-new"]');
+  await page.fill('#folderName', 'arbete'); await page.press('#folderName', 'Enter');
+  assert.equal(await page.isVisible('#folderDlg'), true, 'still open');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('#folderDlg'), false);
+  // rename Arbete: its notes and its folders follow
+  await page.hover('#noteTree .nf[data-folder="Arbete"]');
+  await page.click('#noteTree .nf[data-folder="Arbete"] [data-folder-more]');
+  await page.click('#pop button:has-text("Byt namn")');
+  await page.fill('#folderName', 'Jobb'); await page.press('#folderName', 'Enter');
+  let d = await stored(page);
+  assert.deepEqual(d.notes.filter(n => n.folder).map(n => n.id + ':' + n.folder).sort(), ['a:Jobb', 'b:Jobb/Projekt']);
+  // move Projekt to the top level
+  await page.click('#noteTree .nf[data-folder="Jobb/Projekt"] [data-folder-more]');
+  await page.click('#pop button:has-text("Flytta mappen")');
+  await page.click('#pop button:has-text("Översta nivån")');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'b').folder, 'Projekt');
+  // delete Jobb: its note goes to the top level, and Ångra brings it back
+  await page.click('#noteTree .nf[data-folder="Jobb"] [data-folder-more]');
+  await page.click('#pop button:has-text("Ta bort mappen")');
+  assert.match(await page.textContent('#toastMsg'), /Mappen ”Jobb” togs bort/);
+  d = await stored(page);
+  assert.equal(d.notes.length, 4, 'no note was deleted');
+  assert.equal(d.notes.find(n => n.id === 'a').folder, undefined);
+  await page.click('#toastAct');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'a').folder, 'Jobb');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes folders: drag a note onto a folder, or move it with the 📁 button; new notes go into the open folder', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: FOLDER_NOTES } });
+  await tab(page, 'notes');
+  await page.dragAndDrop('#noteList li[data-id="c"]', '#noteTree .nf[data-folder="Arbete/Projekt"]');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'c').folder, 'Arbete/Projekt');
+  assert.match(await page.textContent('#toastMsg'), /Flyttad till Arbete › Projekt/);
+  await page.click('#toastAct');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'c').folder, undefined, 'undone');
+  // the button above the note, for phones and keyboards
+  await page.click('#noteList li[data-id="d"]');
+  assert.match(await page.innerText('#noteFolderBtn'), /Ingen mapp/);
+  await page.click('#noteFolderBtn');
+  await page.click('#pop button:has-text("Projekt")');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'd').folder, 'Arbete/Projekt');
+  assert.match(await page.innerText('#noteFolderBtn'), /Projekt/);
+  // dropping on "All notes" takes it out of its folder
+  await page.dragAndDrop('#noteList li[data-id="d"]', '#noteTree .nf[data-folder=""]');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'd').folder, undefined);
+  // a new note written in the open folder lands there
+  await page.click('#noteTree .nf[data-folder="Arbete"]');
+  await page.click('.note-side [data-act="new-note"]');
+  await page.keyboard.type('Ny idé');
+  await page.waitForTimeout(400);
+  const n = (await stored(page)).notes.find(x => x.text === 'Ny idé');
+  assert.equal(n && n.folder, 'Arbete');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes: sort by last changed, newest or title (å ä ö last); list, cards and compact views; pinned stay on top', async () => {
+  const notes = FOLDER_NOTES.map(n => ({ ...n, folder: undefined }));
+  notes[3].pinned = true; notes[2].created = 9;
+  // a folder list that is not a list (an imported file, another device) is ignored
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes, settings: { lang: 'sv', onboarded: true, driveGuideSeen: true, uxV: 1, noteFolders: 'oops' } } });
+  await tab(page, 'notes');
+  assert.deepEqual(await treeRows(page), []);
+  assert.deepEqual(await listIds(page), ['d', 'a', 'b', 'c']);
+  await page.click('#noteOrg [data-act="note-sort"]');
+  await page.click('#pop button:has-text("Titel A–Ö")');
+  assert.deepEqual(await listIds(page), ['d', 'a', 'b', 'c'], 'pinned, then Budget, Sprint, Ärtsoppa');
+  await page.click('#noteOrg [data-act="note-sort"]');
+  await page.click('#pop button:has-text("Senast skapad")');
+  assert.deepEqual(await listIds(page), ['d', 'c', 'a', 'b']);
+  // views
+  await page.click('#noteOrg [data-note-view="cards"]');
+  assert.equal(await page.getAttribute('#noteList', 'class'), 'note-list cards');
+  assert.match(await page.locator('#noteList li[data-id="b"] .npv').innerText(), /demo\n#ekonomi rapport/, 'a card shows the first lines, without the list signs');
+  const w = await page.locator('.note-side').evaluate(e => e.getBoundingClientRect().width);
+  assert.ok(w > 350, 'the list is wider for cards: ' + w);
+  await page.click('#noteOrg [data-note-view="compact"]');
+  assert.equal(await page.locator('#noteList li[data-id="a"] .ns').count(), 0, 'compact: just the title and the date');
+  assert.equal(await page.locator('#noteList li[data-id="a"] .nd').count(), 1);
+  await page.reload(); await tab(page, 'notes');
+  assert.equal(await page.getAttribute('#noteList', 'class'), 'note-list compact', 'the view is remembered');
+  // the folders can be hidden
+  await page.click('#noteOrg [data-act="note-tree"]');
+  assert.equal(await page.isVisible('#noteTree'), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes folders sync: a folder is part of the note, and an older device that drops the folder list loses no note\'s place', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: FOLDER_NOTES } });
+  const r = await page.evaluate(() => {
+    const base = JSON.parse(JSON.stringify(S));
+    const local = JSON.parse(JSON.stringify(S)); local.settings.noteFolders = ['Tom'];
+    local.settingsUpdated = 1;
+    const remote = JSON.parse(JSON.stringify(base)); delete remote.settings.noteFolders; remote.settingsUpdated = 2;   // an older app version
+    const m = mergeData(local, remote);
+    return { folders: m.notes.map(n => n.folder || ''), kept: m.settings.noteFolders };
+  });
+  assert.deepEqual(r.folders, ['Arbete', 'Arbete/Projekt', '', '']);
+  assert.equal(r.kept, undefined, 'only the empty folder is lost, never a note\'s folder');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 // ------------------------------------------------------------------ found in the edge-case hunt
 test('hunt: a link right after a web address cannot inject attributes; addresses with (brackets) work; CSV cells are not formulas', async () => {
   const text = 'Hover: https://a.com/[click me](https://b.com/onmouseover=window.PWNED=2//) end\n\n[wiki](https://en.wikipedia.org/wiki/Foo_(bar)) and https://en.wikipedia.org/wiki/Baz_(qux).';
