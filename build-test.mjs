@@ -16,7 +16,7 @@ const run = (label, args, env = {}, cwd = ROOT) => {
 };
 const hashes = () => readFileSync(join(ROOT, 'dist', 'BUILD.json'), 'utf8');
 const UNIT = ['parser.test.mjs', 'board.test.mjs', 'sync.test.mjs', 'cloud.test.mjs', 'merge.test.mjs', 'hl.test.cjs', 'sug.test.cjs',
-  'avatar.test.mjs', 'push.test.mjs', 'feedback.test.mjs', 'delete-account.test.mjs', 'math.eval.test.mjs', 'math.graph.test.mjs', 'math.pack.test.mjs', 'math.solve.test.mjs', 'math.system.test.mjs', 'math.construct.test.mjs', 'math.stats.test.mjs', 'math.tex.test.mjs', 'math.symbols.test.mjs', 'math.geometry.test.mjs',
+  'avatar.test.mjs', 'push.test.mjs', 'feedback.test.mjs', 'delete-account.test.mjs', 'math.eval.test.mjs', 'math.graph.test.mjs', 'math.pack.test.mjs', 'math.solve.test.mjs', 'math.system.test.mjs', 'math.construct.test.mjs', 'math.stats.test.mjs', 'math.tree.test.mjs', 'math.tex.test.mjs', 'math.symbols.test.mjs', 'math.geometry.test.mjs',
   'code.highlight.test.mjs', 'code.sequence.test.mjs', 'code.uml.test.mjs', 'code.pack.test.mjs', 'plan.dates.test.mjs', 'plan.gantt.test.mjs', 'plan.calendar.test.mjs', 'plan.pack.test.mjs', 'brain.test.mjs', 'brain.pack.test.mjs', 'sci.chem.test.mjs', 'sci.units.test.mjs', 'sci.pack.test.mjs', 'ux.meet.test.mjs', 'ux.pack.test.mjs', 'meet.pack.test.mjs', 'biz.test.mjs', 'story.learn.test.mjs', 'biz.pack.test.mjs', 'story.pack.test.mjs', 'learn.pack.test.mjs', 'packs.registry.test.mjs', 'packs.bundle.test.mjs'];
 const E2E = ['app.test.mjs', 'board.e2e.test.mjs', 'move.e2e.test.mjs', 'accounts.e2e.test.mjs', 'files.e2e.test.mjs', 'sync.e2e.test.mjs', 'packs.e2e.test.mjs'];
 // Every test file must be in one of the lists (or here, with the reason), so a new suite can't be left out by mistake.

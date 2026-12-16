@@ -10,6 +10,7 @@ import { solve as solveEq, SolveError } from '../../math/solve.mjs';
 import { solveSystem } from '../../math/system.mjs';
 import * as con from '../../math/construct.mjs';
 import * as stats from '../../math/stats.mjs';
+import * as tree from '../../math/tree.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -814,8 +815,116 @@ function statsChart(c, box, chart, data, m, d, ctx, loc, T) {
     if (shown.length <= 20) text(c, lab(k.v), x + w / 2, axisY + 15, 11, mid, ctx, 'center');
   });
 }
+// ---------------------------------------------------------------- probability tree (exact fractions, marked outcomes)
+const TR = {
+  en: { title: 'Probability tree', marked: 'marked outcomes', total: 'All outcomes together: ', line: 'Line',
+    errors: { syntax: 'write a branch as “name: probability”', prob: '“{a}” is not a probability (write 3/5, 0.6 or 60 %)', range: 'a probability is at most 1: {a}',
+      deep: 'at most {a} levels', many: 'at most {a} branches', empty: 'Write branches, e.g. Red: 3/5 (indent the next step)', rests: 'only one “?” from each point',
+      over: 'the other branches already add up to {a}' },
+    sum: 'the branches from one point add up to {a}, not 1' },
+  sv: { title: 'Träddiagram', marked: 'markerade utfall', total: 'Alla utfall tillsammans: ', line: 'Rad',
+    errors: { syntax: 'skriv en gren som ”namn: sannolikhet”', prob: '”{a}” är ingen sannolikhet (skriv 3/5, 0,6 eller 60 %)', range: 'en sannolikhet är högst 1: {a}',
+      deep: 'högst {a} nivåer', many: 'högst {a} grenar', empty: 'Skriv grenar, t.ex. Röd: 3/5 (dra in nästa steg)', rests: 'bara ett ”?” från varje punkt',
+      over: 'de andra grenarna blir redan {a}' },
+    sum: 'grenarna från en punkt blir {a}, inte 1' },
+};
+const TREE_ROW = 30, TREE_HEAD = 46;
+const treeCache = new Map();
+function treeOf(src) {
+  if (treeCache.has(src)) return treeCache.get(src);
+  let r; try { r = { t: tree.parseTree(src) }; } catch (e) { if (!(e instanceof tree.TreeError)) throw e; r = { error: e }; }
+  if (treeCache.size > 100) treeCache.clear();
+  treeCache.set(src, r); return r;
+}
+// A probability shown as a fraction, a decimal or a percentage ("≈" when the decimal is rounded).
+function probText(q, show, loc) {
+  if (show === 'fraction') return q.text();
+  const dp = show === 'percent' ? 100 : 10000, v = q.num() * (show === 'percent' ? 100 : 1), r = Math.round(v * dp) / dp, exact = Math.abs(r - v) <= 1e-12 * Math.max(1, v);
+  let s = String(r); if (loc === 'sv') s = s.replace('.', ',');
+  return (exact ? '' : '≈ ') + s + (show === 'percent' ? ' %' : '');
+}
+function treeFooter(r, d) {
+  const n = (r.t ? r.t.warnings.length : 0) + (String(d.mark || '').trim() ? 1 : 0) + 1;
+  return 14 + n * 22;
+}
 
-export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind, construct, statsKind];
+const treeKind = {
+  id: 'math.tree', pack: 'math', version: 1, label: L('Probability tree', 'Träddiagram'),
+  defaults: () => ({ w: 640, h: 260, data: { src: 'Red: 3/5\n  Red: 2/4\n  Blue: 2/4\nBlue: 2/5\n  Red: 3/4\n  Blue: ?', title: '', mark: 'Red Red; Blue Blue', name: '', show: 'fraction' } }),
+  fields: [
+    { row: 0, key: 'src', type: 'textarea', code: true, rows: 6, maxLength: tree.MAX_SRC, label: L('Branches, one a line: name: probability (indent the next step; ? = the rest)', 'Grenar, en per rad: namn: sannolikhet (dra in nästa steg; ? = resten)') },
+    { row: 1, key: 'mark', type: 'text', maxLength: 300, label: L('Mark outcomes, e.g. Red Red; Blue * (* = any)', 'Markera utfall, t.ex. Röd Röd; Blå * (* = vilken som helst)') },
+    { row: 1, key: 'name', type: 'text', maxLength: 60, label: L('Event name', 'Händelsens namn') },
+    { row: 2, key: 'title', type: 'text', maxLength: 80, label: L('Title', 'Rubrik') },
+    { row: 2, key: 'show', type: 'select', options: ['fraction', 'decimal', 'percent'], labels: { en: { fraction: 'Fractions', decimal: 'Decimals', percent: 'Percent' }, sv: { fraction: 'Bråk', decimal: 'Decimaltal', percent: 'Procent' } }, label: L('Results as', 'Resultat som') },
+  ],
+  validate: d => (d.src == null || str(d.src, tree.MAX_SRC)) && (d.mark == null || str(d.mark, 300)) && (d.name == null || str(d.name, 60)) && (d.title == null || str(d.title, 80)) &&
+    (d.show == null || ['fraction', 'decimal', 'percent'].includes(d.show)),
+  fitKeys: ['src', 'mark', 'name', 'show', 'title'], fitAnchor: 'topleft',
+  fit(it) {
+    const r = treeOf(it.data.src || '');
+    const rows = r.t ? r.t.leaves.length : 1;
+    return { w: Math.max(it.w, 520), h: Math.max(140, TREE_HEAD + rows * TREE_ROW + treeFooter(r, it.data)) };
+  },
+  draw(c, it, ctx) {
+    card(c, it, ctx);
+    const d = it.data, loc = ctx.locale === 'sv' ? 'sv' : 'en', T = TR[loc], show = d.show || 'fraction';
+    const ink = ctx.col('#1e1e1e'), mid = ctx.col('#868e96'), blue = ctx.col('#1971c2'), hot = ctx.col('#e8590c'), red = ctx.col('#e03131'), green = ctx.col('#2f9e44');
+    const x0 = it.x + 16;
+    text(c, (d.title || '').trim() || T.title, x0, it.y + 28, 16, ink, ctx, 'left', 'alphabetic', '600');
+    const r = treeOf(d.src || '');
+    if (r.error) {
+      const e = r.error, msg = (T.errors[e.code] || e.code).replace('{a}', e.arg ?? '');
+      text(c, e.line ? `${T.line} ${e.line}: ${msg}` : msg, x0, it.y + 56, 13, red, ctx); return;
+    }
+    const t = r.t, mk = tree.marked(t, d.mark || ''), depth = Math.max(...t.leaves.map(l => l.path.length));
+    c.save(); c.beginPath(); c.rect(it.x, it.y, it.w, it.h); c.clip();
+    // where things go: the tree on the left, one row per outcome on the right
+    c.font = `14px ${ctx.font}`;
+    const labelW = Array.from({ length: depth }, () => 0);
+    (function widths(n) { for (const ch of n.children) { labelW[ch.depth] = Math.max(labelW[ch.depth], c.measureText(ch.label).width); widths(ch); } })(t.root);
+    const eqText = q => { const v = probText(q, show, loc); return v.startsWith('≈') ? ' ' + v : ' = ' + v; };     // "≈ 8,33 %", not "= ≈ 8,33 %"
+    const rowText = l => l.raws.join(' · ') + eqText(l.p);
+    c.font = `13px ${ctx.font}`;
+    const rightW = Math.max(...t.leaves.map(l => c.measureText(rowText(l)).width + c.measureText(l.path.join(', ')).width + 24));
+    const treeW = Math.max(160, it.w - 32 - rightW - 20), gap = Math.max(40, (treeW - labelW.reduce((a, b) => a + b, 0) - depth * 10) / depth);
+    const colX = []; let x = x0; for (let k = 0; k < depth; k++) { x += gap; colX.push(x); x += labelW[k] + 10; }
+    const leafY = new Map(); t.leaves.forEach((l, i) => leafY.set(l.node, it.y + TREE_HEAD + i * TREE_ROW + TREE_ROW / 2));
+    const yOf = n => { if (leafY.has(n)) return leafY.get(n); const ys = n.children.map(yOf); const y = (Math.min(...ys) + Math.max(...ys)) / 2; leafY.set(n, y); return y; };
+    const hotNodes = new Set(); t.leaves.forEach((l, i) => { if (mk.hit[i]) { let path = [t.root]; (function find(n, acc) { if (n === l.node) { path = acc; return true; } return n.children.some(ch => find(ch, acc.concat(ch))); })(t.root, [t.root]); path.forEach(n => hotNodes.add(n)); } });
+    (function drawNode(n, px, py) {
+      for (const ch of n.children) {
+        const cx = colX[ch.depth], cy = yOf(ch), on = hotNodes.has(ch);
+        c.strokeStyle = on ? hot : mid; c.lineWidth = on ? 2.5 : 1.5; c.beginPath(); c.moveTo(px, py); c.lineTo(cx - 4, cy); c.stroke();
+        // the probability beside its branch: above a branch going up, below one going down, so siblings never collide
+        const mx = px + (cx - px) * 0.5, my = py + (cy - py) * 0.5, below = cy > py + 0.5, ly = below ? my + 9 : my - 9;
+        c.font = `12px ${ctx.font}`; const w = c.measureText(ch.raw).width;
+        c.fillStyle = ctx.bg; c.fillRect(mx - w / 2 - 2, ly - 7, w + 4, 14);
+        text(c, ch.raw, mx, ly, 12, ch.rest ? blue : ink, ctx, 'center', 'middle');
+        text(c, ch.label, cx, cy, 14, on ? hot : ink, ctx, 'left', 'middle', on ? '600' : '');
+        drawNode(ch, cx + labelW[ch.depth] + 6, cy);
+      }
+    })(t.root, x0, yOf(t.root));
+    // the outcomes: path and product
+    const rx = it.x + it.w - 16;
+    t.leaves.forEach((l, i) => {
+      const y = leafY.get(l.node), on = mk.hit[i];
+      if (on) { c.fillStyle = hot; c.globalAlpha = 0.1; c.fillRect(rx - rightW, y - TREE_ROW / 2 + 3, rightW + 6, TREE_ROW - 6); c.globalAlpha = 1; }
+      text(c, rowText(l), rx, y, 13, on ? hot : ink, ctx, 'right', 'middle', on ? '600' : '');
+      c.font = `13px ${ctx.font}`;
+      text(c, l.path.join(', '), rx - c.measureText(rowText(l)).width - 14, y, 13, mid, ctx, 'right', 'middle');
+    });
+    c.restore();
+    // what it adds up to, the marked event, and branches that don't make 1
+    let y = it.y + TREE_HEAD + t.leaves.length * TREE_ROW + 20;
+    const ok = t.total.eq(1);
+    text(c, T.total + probText(t.total, show, loc) + (ok ? ' ✓' : ''), x0, y, 13, ok ? green : red, ctx); y += 22;
+    if (mk.any) { text(c, `P(${(d.name || '').trim() || T.marked})` + eqText(mk.p), x0, y, 14, hot, ctx, 'left', 'alphabetic', '600'); y += 22; }
+    for (const w of t.warnings.slice(0, 4)) { text(c, `${T.line} ${w.line}: ${T.sum.replace('{a}', w.arg)}`, x0, y, 13, red, ctx); y += 22; }
+  },
+};
+
+export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind, construct, statsKind, treeKind];
 export function register(reg) {
   for (const k of KINDS) reg.registerKind(k);
   reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });

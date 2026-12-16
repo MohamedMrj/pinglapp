@@ -220,6 +220,17 @@ cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Regi
 - Charts: box plot (the mean marked), histogram (automatic classes or a set number), bar chart, dot plot, or none.
   - "Automatic" picks bars for up to 15 different values and a histogram otherwise. Classes always get a histogram.
 
+## Math pack, phase 2: probability trees (`math.tree`, `src/math/tree.mjs`)
+
+- Branches are written as `name: probability`, one per line, and indentation makes the next step. Tabs, `|`, list bullets and `#` comments also work.
+  - A probability can be a fraction (`3/5`), a decimal (`0,6` or `0.6`) or a percentage (`60 %`).
+  - `?` is the rest, so the branches from one point add up to 1. The worked-out value is shown in blue on its branch.
+- Everything is exact (fractions with BigInt). Each outcome row shows its path and product as typed, e.g. "Röd, Röd 3/5 · 2/4 = 3/10".
+  - The total of all outcomes is checked against 1.
+  - Branches from one point that don't add up to 1 get a warning with the line number.
+- Outcomes are marked with patterns, e.g. `Röd Röd; Blå Blå` or `Krona *` (`*` matches any branch). The marked paths are highlighted and their probability is added up as P(name).
+- Results can be shown as fractions, decimals or percentages, with "≈" when rounded. The card grows with the number of outcomes.
+
 ## Not done yet (see ROADMAP.md)
 
 Roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
