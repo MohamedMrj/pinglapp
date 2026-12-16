@@ -273,3 +273,19 @@ describe('found in the edge-case hunt', () => {
     assert.deepEqual(runs, ['00:00', '01:00', '02:00', '03:00', '04:00']);   // UTC: 01:00Z is the second 02:00 local
   });
 });
+
+describe('end time', () => {
+  const dur = s => P(s).duration;
+  test('till / to / dash', () => {
+    assert.equal(dur('Möte imorgon 11:00 till 11:45'), 45);
+    assert.equal(dur('meeting tomorrow 9:00-10:30'), 90);
+    assert.equal(dur('meeting tomorrow from 9:00 to 3pm'), 360);
+    assert.equal(dur('workshop kl 22:00 till 01:00 imorgon'), 180);
+    assert.equal(P('Möte imorgon 11:00 till 11:45').title, 'Möte');
+  });
+  test('no end time when it is not one', () => {
+    assert.equal(dur("Möte imorgon 11:00"), null);
+    assert.equal(dur('Möte 2027-01-19 11:00'), null);
+    assert.equal(P('Möte angående KMD data januari den 19 2027 11:00 till 11:45').title, 'Möte angående KMD data');
+  });
+});

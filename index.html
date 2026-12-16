@@ -2190,7 +2190,7 @@ const QuickParser = (() => {
   const CRON_TOK = String.raw`(?:[\d*][\d*,/\-]*|[a-z]{3}(?:[\-,][a-z]{3})*)`;
 
   function parse(input, now = new Date()) {
-    const res = { title: '', when: null, repeat: 'none', every: null, cron: null, tags: [], priority: 0, error: null };
+    const res = { title: '', when: null, repeat: 'none', every: null, cron: null, tags: [], priority: 0, duration: null, error: null };
     if (!input || !input.trim()) return res;
     let s = ' ' + input + ' ';
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -2293,6 +2293,15 @@ const QuickParser = (() => {
     if (time === null) {
       m = s.match(R(String.raw`\b(?:at\s+)?(?:noon|midday)\b`));
       if (m) { time = 12 * 60; s = cut(s, m); }
+    }
+
+    // end time: "11:00 till 11:45", "9:00-10:30", "from 9:00 to 3pm"
+    if (time !== null) {
+      m = s.match(R(String.raw`(?:\b(?:till|to|until)|[-–—])\s*(?:kl\.?\s*|klockan\s+)?(\d{1,2})(?:[:.]([0-5]\d)(?:\s*(am|pm))?|\s*(am|pm))(?!\w)(?![:.]\d)`));
+      if (m) {
+        const e = mkTime(m[1], m[2], m[3] || m[4]);
+        if (e !== null) { const d = (e - time + 1440) % 1440; if (d > 0) { res.duration = d; s = cut(s, m); } }
+      }
     }
 
     // explicit dates
@@ -4416,7 +4425,7 @@ function remove(r) {
 }
 function newReminder(fields) {
   return Object.assign({ id: uid(), title: '', notes: '', due: defaultDue(), repeat: 'none', every: null, cron: null, tags: [], priority: 0,
-    done: false, fired: false, snoozeUntil: null, created: Date.now(), completedAt: null, sound: '', loop: '', color: '', noteId: null, noteTask: null }, fields);
+    done: false, fired: false, snoozeUntil: null, created: Date.now(), completedAt: null, sound: '', loop: '', color: '', noteId: null, noteTask: null, dur: null }, fields);
 }
 function askDone(r) {
   if (r.repeat === 'none') complete(r);
@@ -4427,7 +4436,7 @@ function askDone(r) {
 const quickInput = $('quickInput'), quickPreview = $('quickPreview');
 function describe(p) {
   if (!p.when) return null;
-  let s = '⏰ ' + fmtWhen(p.when) + '  (' + relative(p.when) + ')';
+  let s = '⏰ ' + fmtWhen(p.when) + (p.duration ? '–' + fmtTime(new Date(p.when.getTime() + p.duration * 60000)) : '') + '  (' + relative(p.when) + ')';
   if (p.repeat !== 'none') s += '  ·  ' + repeatLabel(p);
   if (p.priority) s += '  ·  ' + t('priority', prioName(p.priority));
   if (p.tags.length) s += '  ·  ' + p.tags.map(t => '#' + t).join(' ');
@@ -4455,7 +4464,7 @@ function quickSubmit(mode) { // 0 add, 1 note, 2 editor
   }
   const p = QuickParser.parse(q);
   if (p.error && mode === 0) { quickPreview.className = 'preview err'; quickPreview.textContent = p.error; return; }
-  const r = newReminder({ title: p.title || q, repeat: p.repeat, every: p.every, cron: p.cron, tags: p.tags, priority: p.priority,
+  const r = newReminder({ title: p.title || q, repeat: p.repeat, every: p.every, cron: p.cron, tags: p.tags, priority: p.priority, dur: p.duration,
     due: p.when ? p.when.getTime() : defaultDue() });
   if (mode === 2 || !p.when) { openEditor(r, true, () => { quickInput.value = ''; updateQuickPreview(); }); return; }
   S.reminders.push(r); changed();
@@ -4561,7 +4570,7 @@ function rowHtml(r) {
        <button class="btn sm ghost" type="button" data-act="snooze" title="${esc(t('snoozeTitle'))}">${esc(t('snooze'))}</button>`;
   const rc = COLORS[r.color];
   return `<li class="rem ${cls}${rc ? ' colored' : ''}" data-id="${r.id}"${rc ? ` style="--rc:${rc}"` : ''}>
-    <div class="when"><span class="t">${fmtTime(n)}</span><span class="d">${esc(fmtDay(n))}</span></div>
+    <div class="when"><span class="t">${fmtTime(n)}${r.dur ? '–' + fmtTime(new Date(+n + r.dur * 60000)) : ''}</span><span class="d">${esc(fmtDay(n))}</span></div>
     <div class="rem-text" title="${esc(t('tapToEdit'))}"><div class="title">${r.priority ? `<span class="prio p${r.priority}">${esc(prioName(r.priority).toUpperCase())}</span>` : ''}<span>${linkify(r.title)}</span></div><div class="meta">${tags.join('')}</div></div>
     <div class="acts">${acts}
       <button class="btn sm ghost more-btn" type="button" data-act="row-more" title="${esc(t('rowMore'))}" aria-label="${esc(t('rowMore'))}" aria-haspopup="menu">⋯</button></div></li>`;
@@ -4754,7 +4763,7 @@ function downloadIcs(r) {
   const desc = [r.notes, r.tags.length ? r.tags.map(t => '#' + t).join(' ') : ''].filter(Boolean).join('\n\n');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pinglapp//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT', 'UID:' + r.id + '@ping-reminders', 'DTSTAMP:' + icsUtc(Date.now()),
-    'DTSTART:' + icsDate(start), 'DTEND:' + icsDate(start + 15 * 60000),
+    'DTSTART:' + icsDate(start), 'DTEND:' + icsDate(start + (r.dur || 15) * 60000),
     'SUMMARY:' + icsText(r.title)];
   if (desc) lines.push('DESCRIPTION:' + icsText(desc));
   if (rr) lines.push('RRULE:' + rr);
@@ -5867,7 +5876,7 @@ function remindFromLine(lineIdx) {
   flushNote();
   const p = QuickParser.parse(text);
   openEditor(newReminder({ title: p.title || text, due: p.when ? p.when.getTime() : defaultDue(), repeat: p.repeat, every: p.every, cron: p.cron,
-    tags: p.tags, priority: p.priority, noteId: curNote ? curNote.id : null, noteTask: task ? task[1].trim() : null }), true);
+    tags: p.tags, priority: p.priority, dur: p.duration, noteId: curNote ? curNote.id : null, noteTask: task ? task[1].trim() : null }), true);
 }
 // Marking such a reminder done ticks its checkbox in the note.
 function tickNoteTask(r) {
