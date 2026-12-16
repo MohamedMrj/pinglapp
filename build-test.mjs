@@ -2,7 +2,7 @@
 // against the output. Unit tests read the PWA's index.html; the browser tests run against the portable file and against
 // the minified build. Run: npm run test:dist   (several minutes; needs the test dependencies: npm --prefix tests install)
 import { spawnSync } from 'node:child_process';
-import { readFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,8 +16,13 @@ const run = (label, args, env = {}, cwd = ROOT) => {
 };
 const hashes = () => readFileSync(join(ROOT, 'dist', 'BUILD.json'), 'utf8');
 const UNIT = ['parser.test.mjs', 'board.test.mjs', 'sync.test.mjs', 'cloud.test.mjs', 'merge.test.mjs', 'hl.test.cjs', 'sug.test.cjs',
-  'avatar.test.mjs', 'push.test.mjs', 'feedback.test.mjs', 'delete-account.test.mjs', 'math.eval.test.mjs', 'math.graph.test.mjs', 'math.pack.test.mjs', 'packs.registry.test.mjs', 'packs.bundle.test.mjs'];
+  'avatar.test.mjs', 'push.test.mjs', 'feedback.test.mjs', 'delete-account.test.mjs', 'math.eval.test.mjs', 'math.graph.test.mjs', 'math.pack.test.mjs', 'math.tex.test.mjs', 'math.symbols.test.mjs', 'math.geometry.test.mjs',
+  'code.highlight.test.mjs', 'code.sequence.test.mjs', 'code.uml.test.mjs', 'code.pack.test.mjs', 'plan.dates.test.mjs', 'plan.gantt.test.mjs', 'plan.calendar.test.mjs', 'brain.test.mjs', 'packs.registry.test.mjs', 'packs.bundle.test.mjs'];
 const E2E = ['app.test.mjs', 'board.e2e.test.mjs', 'move.e2e.test.mjs', 'accounts.e2e.test.mjs', 'files.e2e.test.mjs', 'sync.e2e.test.mjs', 'packs.e2e.test.mjs'];
+// Every test file must be in one of the lists (or here, with the reason), so a new suite can't be left out by mistake.
+const NOT_HERE = { 'db.test.mjs': 'database rules: they do not depend on the build' };
+const unlisted = readdirSync(TESTS).filter(f => /\.test\.c?js$|\.test\.mjs$/.test(f) && !UNIT.includes(f) && !E2E.includes(f) && !(f in NOT_HERE));
+if (unlisted.length) { console.error('test files not in build-test.mjs: ' + unlisted.join(', ')); process.exit(1); }
 // The portable file has no manifest or service worker and links the legal pages to the site, by design: those two
 // tests check the hosted app's files, so they are skipped for it.
 const PORTABLE_SKIP = ['--test-skip-pattern=the terms and privacy pages', '--test-skip-pattern=install: the manifest'];

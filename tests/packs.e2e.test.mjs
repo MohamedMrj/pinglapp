@@ -121,7 +121,7 @@ test('a pack can also be switched on by itself, on a general board', async () =>
   await themeMenu(h, 'General');
   assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', []]);
   await h.click('#wbThemeBtn');
-  const pack = h.locator('#pop button', { hasText: '☐' });
+  const pack = h.locator('#pop button', { hasText: '☐ Mathematics' });
   await pack.click();
   assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', ['math']]);
   assert.equal((await ptools(h)).length, 8);
@@ -349,13 +349,48 @@ test('tools can be pinned and hidden, and a workspace saved and used on another 
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   const after = await ptools(h);
   assert.equal(after[0], 'math.protractor'); assert.ok(!after.includes('math.calc')); assert.equal(after.length, 7);
-  // it is remembered after a reload; deleting the workspace keeps the board as it is
+  // it is remembered after a reload (once saved); deleting the workspace keeps the board as it is
+  await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]'); await h.waitForFunction(() => wb.board && wb.board.theme === 'math');
   assert.equal((await ptools(h))[0], 'math.protractor');
   await h.click('#wbThemeBtn'); await h.click('#pop button:has-text("Customise tools")');
   await h.click('[data-wb-tp="del"][data-name="Geometry lesson"]');
   assert.equal(await h.locator('[data-wb-tp="apply"]').count(), 0);
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('software theme: code with Tab indenting, a sequence diagram and a table, all saved', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Software');
+  assert.deepEqual(await ptools(h), ['code.block', 'code.sequence', 'code.class']);
+  await h.click('[data-wb-ptool="code.block"]');
+  await h.waitForSelector('textarea[data-wb-field="code"]');
+  const ta = 'textarea[data-wb-field="code"]';
+  await h.fill(ta, 'if (x) {');
+  await h.focus(ta); await h.press(ta, 'End'); await h.keyboard.press('Enter'); await h.keyboard.press('Tab'); await h.keyboard.type('go();');
+  assert.equal(await h.inputValue(ta), 'if (x) {\n  go();');
+  // Esc, then Tab, leaves the field (and keeps the object selected)
+  await h.keyboard.press('Escape'); await h.keyboard.press('Tab');
+  assert.notEqual(await h.evaluate(() => document.activeElement.dataset.wbField), 'code');
+  const code = await h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'code.block'));
+  assert.equal(code.data.code, 'if (x) {\n  go();'); assert.equal(await h.evaluate(() => wb.sel.size), 1);
+  // the box grows from its top-left corner as the code gets longer
+  await h.fill(ta, 'x\n'.repeat(30)); await h.dispatchEvent(ta, 'change');
+  const grown = await h.evaluate(id => wb.board.items[id], code.id);
+  assert.equal(grown.x, code.x); assert.equal(grown.y, code.y); assert.ok(grown.h > code.h);
+  // a sequence diagram and a database table
+  await h.click('[data-wb-ptool="code.sequence"]'); await h.waitForSelector('textarea[data-wb-field="text"]');
+  await h.fill('textarea[data-wb-field="text"]', 'A -> B: hi\nB --> A: hello'); await h.dispatchEvent('textarea[data-wb-field="text"]', 'change');
+  await h.click('[data-wb-ptool="code.class"]'); await h.waitForSelector('[data-wb-field="mode"]');
+  await h.selectOption('[data-wb-field="mode"]', 'table');
+  await h.waitForFunction(() => document.querySelector('textarea[data-wb-field="text"]').value.startsWith('orders'));
+  await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
+  await h.reload(); await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length === 3 && PingPacks.has('code'));
+  const kinds = await h.evaluate(() => Object.values(wb.board.items).map(i => [i.kind, i.data.mode || i.data.lang || '']).sort());
+  assert.deepEqual(kinds, [['code.block', 'js'], ['code.class', 'table'], ['code.sequence', '']]);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

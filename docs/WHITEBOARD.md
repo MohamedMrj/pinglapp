@@ -59,10 +59,25 @@ with the triangle's type (right/acute/obtuse, equilateral/isosceles/scalene) and
 (`math.ruler`; cm, mm or inches, lying or upright) and the protractor (`math.protractor`) are real size at 100 % zoom and can be laid over
 other objects.
 
-Field options a kind can use: `row` (fields on the same row), `slider`, `int`, `labels` (select option names per language), `symbols`/`keypad`
+Field types: text, textarea (`code: true` for monospace and Tab indenting, `rows`), number, select, bool, color. Field options a kind can use: `row` (fields on the same row), `slider`, `int`, `labels` (select option names per language), `symbols`/`keypad`
 (the Σ and 123 pickers), `when: { key: [values] }` (show the field only while the object's data matches; several fields may share a key with
 different labels, e.g. "r (radius)" for circles), and on the kind `fit(it, measure)` with `fitKeys` (resize the object to its content when
-one of those fields changes).
+one of those fields changes; `fitAnchor: 'topleft'` keeps the corner in place), and `change(it, key)` to adjust other data when a field changes.
+
+## Software & Systems pack (`code`, theme "Software & Systems")
+
+Everything is written as text in the object's settings (a multi-line field: Tab indents, Esc then Tab moves on) and drawn on the canvas, so
+it exports, syncs and undoes like any object. Nothing is ever run.
+
+- Code (`code.block`): syntax colours by `src/code/highlight.mjs` (own tokenizer for JavaScript, TypeScript, Python, Java, C#, C/C++, Go,
+  SQL, JSON, HTML/XML, CSS, shell; it gives back the text exactly, fuzz-tested), file name header, line numbers, highlighted lines ("2, 4-6").
+- Sequence diagram (`code.sequence`): a small Mermaid-like language (`src/code/sequence.mjs`): `participant`/`actor X as Name`,
+  `A -> B: call`, `-->` reply, `->>` async, self messages, `note over/left of/right of`, `== section ==`, `...`, `title:`. Lines that aren't
+  understood are named at the bottom of the diagram; the rest is still drawn.
+- Class / table (`code.class`): a UML class (stereotype, compartments split by `---`, or sorted into attributes and methods; static
+  underlined, abstract italic) or a database table (`column type PK/FK/UQ/NN`), from `src/code/uml.mjs`.
+
+These objects grow from their top-left corner (`fitAnchor: 'topleft'`). Connectors attach to them like to any box.
 
 ## Customising tools and workspaces
 

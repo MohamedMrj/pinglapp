@@ -13,12 +13,22 @@ export const PACKS = [
       { id: 'shape', kind: 'math.shape', label: L('Geometry figure', 'Geometrifigur') }, { id: 'ruler', kind: 'math.ruler', label: L('Ruler', 'Linjal') }, { id: 'protractor', kind: 'math.protractor', label: L('Protractor', 'Gradskiva') },
     ],
   },
+  {
+    id: 'code', name: L('Software & Systems', 'Mjukvara & system'), icon: 'code',
+    description: L('Code with syntax colours, sequence diagrams, UML classes and database tables, written as text.', 'Kod med syntaxfärger, sekvensdiagram, UML-klasser och databastabeller, skrivna som text.'),
+    tools: [
+      { id: 'block', kind: 'code.block', label: L('Code', 'Kod') }, { id: 'sequence', kind: 'code.sequence', label: L('Sequence diagram', 'Sekvensdiagram') },
+      { id: 'class', kind: 'code.class', label: L('Class / table', 'Klass / tabell') },
+    ],
+  },
 ];
 
 export const THEMES = [
   { id: 'general', name: L('General', 'Allmän'), description: L('The classic whiteboard.', 'Den vanliga tavlan.'), packs: [], tools: [] },
   { id: 'math', name: L('Mathematics & Teaching', 'Matematik & undervisning'), description: L('A board for teaching and doing maths.', 'En tavla för att undervisa i och räkna matematik.'),
     packs: ['math'], tools: ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor'] },
+  { id: 'software', name: L('Software & Systems', 'Mjukvara & system'), description: L('A board for designing and discussing software.', 'En tavla för att designa och diskutera mjukvara.'),
+    packs: ['code'], tools: ['code.block', 'code.sequence', 'code.class'] },
 ];
 
 export function registerManifests(reg) { for (const p of PACKS) reg.registerPack(p); for (const t of THEMES) reg.registerTheme(t); return reg; }

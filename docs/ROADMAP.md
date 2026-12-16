@@ -41,5 +41,11 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
 - 2026-12-16: Math phase 1 part 2 (M2): formula object typeset by own TeX-subset engine (`src/math/tex.mjs`: fractions, roots, scripts, big operators, matrices, cases, accents, Greek, ~150 symbols; fuzz-tested), searchable symbol palette (Σ button in the settings bar, inserts at the caret) and calculator keypad (123 button), auto-fit sizing. Helper API `math.symbols` exposed through the registry. Tag `wb-m2-formula`.
 - 2026-12-16: Math phase 1 part 3 (M3): geometry figure with measurements (triangle by sides, right triangle, rectangle, circle, regular polygon), real-size ruler (cm/mm/in, upright) and protractor; fields that depend on other fields (`when`), generic `fitKeys`. Math phase 1 complete. Tag `wb-m3-geometry`.
 - 2026-12-16: M4: customise tools (pin, hide; right-click or Theme ▸ Customise tools) and saved workspaces (theme + packs + tool choices, per device). Tag `wb-m4-workspaces`.
-- Next: the Software & Systems pack; Math phase 2 (equation solving with steps, exercises with hidden answers, interactive geometry) after that.
+- 2026-12-16: M5: Software & Systems pack and theme: code with syntax colours (13 languages), sequence diagrams from text, UML class / database table. Multi-line text fields. `build-test.mjs` now fails if a test file is not listed (the math formula/symbol/geometry suites had been left out of the dist runs). Tag `wb-m5-software`.
+- Next: the Brainstorming and Planning packs; Math phase 2 (equation solving with steps, exercises with hidden answers, interactive geometry) after that.
 - Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.
+
+## Known issues to look at in the bug hunt (found while building, not fixed yet)
+
+- Board saving on close: `pagehide` calls `wbSaveNow()`, which writes asynchronously (`kv.set`); a change made in the last moment before the tab closes may not be stored. Consider a synchronous fallback (e.g. localStorage journal) or saving sooner.
+- PeerJS is loaded from a CDN (jsDelivr, with SRI). The owner's rule is "no CDNs": vendor it into the build.
