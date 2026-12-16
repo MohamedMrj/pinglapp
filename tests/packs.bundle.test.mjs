@@ -21,7 +21,7 @@ test('core defines the registry with the manifests and no pack code', () => {
 test('the math bundle registers its kinds once, even if loaded twice', () => {
   const g = sandbox(); vm.runInContext(read('core.js'), g); vm.runInContext(read('math.js'), g); vm.runInContext(read('math.js'), g);
   const P = g.PingPacks;
-  assert.equal(P.registry.kinds().length, 9); assert.ok(P.has('math'));
+  assert.equal(P.registry.kinds().length, 10); assert.ok(P.has('math'));
   const it = P.registry.create('math.calc', 0, 0, 'x'); assert.ok(P.registry.validObj(it));
 });
 test('bundles touch nothing but PingPacks (no other globals)', () => {
@@ -31,10 +31,10 @@ test('bundles touch nothing but PingPacks (no other globals)', () => {
 });
 test('the toolbar for a math board, from the bundles', () => {
   const g = sandbox(); vm.runInContext(read('core.js'), g); vm.runInContext(read('math.js'), g);
-  assert.deepEqual([...g.PingPacks.registry.toolbar({ theme: 'math' }).map(x => x.id)], ['math.formula', 'math.graph', 'math.solve', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
+  assert.deepEqual([...g.PingPacks.registry.toolbar({ theme: 'math' }).map(x => x.id)], ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
 });
 test('every pack bundle loads by itself next to core, registers only its own kinds and touches no other globals', () => {
-  for (const [id, n] of [['math', 9], ['code', 3], ['plan', 3], ['brain', 3], ['sci', 3], ['ux', 3], ['meet', 3], ['biz', 3], ['story', 3], ['learn', 3]]) {
+  for (const [id, n] of [['math', 10], ['code', 3], ['plan', 3], ['brain', 3], ['sci', 3], ['ux', 3], ['meet', 3], ['biz', 3], ['story', 3], ['learn', 3]]) {
     const g = sandbox(), before = new Set(Object.getOwnPropertyNames(g));
     vm.runInContext(read('core.js'), g); vm.runInContext(read(id + '.js'), g);
     const P = g.PingPacks; assert.ok(P.has(id), id);

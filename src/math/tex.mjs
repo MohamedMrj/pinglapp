@@ -293,7 +293,7 @@ export function layout(tree, size, measure) {
         let y = 0; const base = [];
         cells.forEach((r, k) => { y += k ? rowA[k] + gapY : rowA[k]; base.push(y); y += rowD[k]; });
         const total = y, mid = total / 2 - AXIS * px, inner = cw.reduce((s, v) => s + v, 0) + gapX * Math.max(0, cols - 1);
-        const lw = n.l ? 0.34 * px : 0.04 * px, rw = n.r ? 0.34 * px : 0.04 * px;
+        const bw = ch => (ch === '{' || ch === '}' ? 0.5 : 0.34) * px, lw = n.l ? bw(n.l) : 0.04 * px, rw = n.r ? bw(n.r) : 0.04 * px;      // a brace needs room for its curls
         cells.forEach((r, k) => { let x = lw + 0.05 * px; r.forEach((b, j) => { place(b, x + (n.cases ? 0 : (cw[j] - b.w) / 2), base[k] - mid, ops); x += cw[j] + gapX; }); });
         const top = mid + 0.08 * px, bot = total - mid + 0.08 * px;
         if (n.l) ops.push({ t: 'curve', ch: n.l, x: 0, w: lw, y0: -top, y1: bot, lw: Math.max(1, 0.06 * px) });
@@ -343,7 +343,8 @@ function drawBracket(c, o, x, y) {
     if (!top) { c.moveTo(b, y1); c.lineTo(b, y0); c.moveTo(b, y1); c.lineTo(a, y1); }
   }
   else if (ch === '{' || ch === '}') {
-    const cx = (a + b) / 2, k = left ? -1 : 1, q = w * 0.28;
+    // a brace uses most of its width (the other brackets keep the middle half)
+    const a = left ? X + w * 0.85 : X + w * 0.15, b = left ? X + w * 0.15 : X + w * 0.85, cx = (a + b) / 2, q = w * 0.28;
     c.moveTo(a, y0); c.quadraticCurveTo(cx, y0, cx, y0 + (mid - y0) * 0.45); c.lineTo(cx, mid - q);
     c.quadraticCurveTo(cx, mid, b + (left ? 0 : 0), mid); c.quadraticCurveTo(cx, mid, cx, mid + q); c.lineTo(cx, y1 - (y1 - mid) * 0.45); c.quadraticCurveTo(cx, y1, a, y1);
   }

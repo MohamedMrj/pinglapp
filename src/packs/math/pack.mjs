@@ -7,6 +7,7 @@ import { parseTex, layout, drawOps, TexError } from '../../math/tex.mjs';
 import * as symbols from '../../math/symbols.mjs';
 import * as geo from '../../math/geometry.mjs';
 import { solve as solveEq, SolveError } from '../../math/solve.mjs';
+import { solveSystem } from '../../math/system.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -419,59 +420,113 @@ function solveLines(d, l) {
   return { lines, hidden, r };
 }
 const SOLVE_SIZE = 20, SAY_W = 0.34, ANSWER = new Set(['roots', 'double', 'root', 'zeroprod', 'numeric', 'noreal', 'always', 'never']);
-function solveGeo(d, l, measure, w) {
-  const { lines, error, hidden } = solveLines(d, l), rows = lines.map(x => { const b = typeset(x.tex, SOLVE_SIZE, measure); return { ...x, box: b, h: b.error ? 26 : Math.max(26, b.a + b.d + 10) }; });
-  return { rows, error, hidden, h: 16 + rows.reduce((a, r) => a + r.h, 0) + (error ? 30 : 0) + (d.hide && !d.shown ? 40 : 0) + 10 };
+// shared by the equation and the system solver: lines of { say, tex, answer } typeset and stacked
+function stepsGeo(res, d, measure) {
+  const { lines, error, hidden } = res, rows = lines.map(x => { const b = typeset(x.tex, SOLVE_SIZE, measure); return { ...x, box: b, h: b.error ? 26 : Math.max(26, b.a + b.d + 10) }; });
+  return { rows, error, hidden, h: 16 + rows.reduce((a, r) => a + r.h, 0) + (error ? 30 : 0) + (hidden ? 40 : 0) + 10 };
 }
+function fitSteps(it, measure, linesOf) {
+  const m = measure || ((s, px) => String(s).length * px * 0.55);
+  const g = stepsGeo(linesOf(it.data, 'sv'), it.data, m), e = stepsGeo(linesOf(it.data, 'en'), it.data, m);
+  const widest = Math.max(...[...g.rows, ...e.rows].map(r => (r.box.error ? 0 : r.box.w)), 0);
+  return { w: Math.max(it.w, Math.min(1400, Math.ceil(widest / (1 - SAY_W) + 40))), h: Math.ceil(Math.max(g.h, e.h, 80)) };
+}
+function drawSteps(c, it, ctx, linesOf, source) {
+  card(c, it, ctx);
+  const l = ctx.locale === 'sv' ? 'sv' : 'en', d = it.data, g = stepsGeo(linesOf(d, l), d, measureWith(c, ctx)), ink = ctx.col('#1e1e1e'), mid = ctx.col('#868e96');
+  c.save(); c.beginPath(); c.rect(it.x, it.y, it.w, it.h); c.clip();
+  const fx = it.x + it.w * SAY_W;
+  let y = it.y + 12;
+  if (g.error) { text(c, g.error, it.x + 14, y + 16, 14, ctx.col('#e03131'), ctx); text(c, String(source || '').split('\n')[0], it.x + 14, y + 36, 13, mid, ctx); c.restore(); return; }
+  g.rows.forEach((row, i) => {
+    if (i > 0) { c.strokeStyle = ctx.col('#f1f3f5'); c.lineWidth = 1; c.beginPath(); c.moveTo(it.x + 10, y); c.lineTo(it.x + it.w - 10, y); c.stroke(); }
+    text(c, row.say, it.x + 14, y + row.h / 2, 12, i === 0 ? ink : mid, ctx, 'left', 'middle', i === 0 ? '600' : '');
+    if (row.box.error) text(c, row.tex, fx, y + row.h / 2, 13, mid, ctx, 'left', 'middle');
+    else {
+      const k = Math.min(1, (it.x + it.w - 12 - fx) / Math.max(1, row.box.w));
+      c.save(); c.translate(fx, y + row.h / 2); c.scale(k, k); drawOps(c, row.box, 0, (row.box.a - row.box.d) / 2, row.answer ? ctx.col('#1864ab') : ink, ctx.font); c.restore();
+    }
+    y += row.h;
+  });
+  if (g.hidden) {
+    c.fillStyle = ctx.col('#f8f9fa'); c.strokeStyle = ctx.col('#dee2e6'); c.setLineDash([5, 4]);
+    c.beginPath(); if (c.roundRect) c.roundRect(it.x + 12, y + 4, it.w - 24, 30, 6); else c.rect(it.x + 12, y + 4, it.w - 24, 30); c.fill(); c.stroke(); c.setLineDash([]);
+    text(c, l === 'sv' ? 'Lösningen är dold – försök själv först' : 'The solution is hidden – try it yourself first', it.x + it.w / 2, y + 19, 13, mid, ctx, 'center', 'middle');
+  }
+  c.restore();
+}
+const HIDE_FIELDS = [
+  { row: 1, key: 'hide', type: 'bool', label: L('Exercise: hide the solution', 'Övning: dölj lösningen') },
+  { row: 1, key: 'reveal', type: 'button', primary: true, when: { hide: [true] }, label: L('Show / hide solution', 'Visa / dölj lösningen') },
+];
+const bool = v => v == null || typeof v === 'boolean';
 const solveKind = {
   id: 'math.solve', pack: 'math', version: 1, label: L('Solve an equation', 'Lös en ekvation'),
   defaults: () => ({ w: 560, h: 320, data: { eq: '2x^2 + 3x - 2 = 0', method: 'pq', hide: false, shown: false } }),
   fields: [
     { row: 0, key: 'eq', type: 'text', maxLength: 300, keypad: true, label: L('Equation, e.g. 3x + 5 = 2x − 7', 'Ekvation, t.ex. 3x + 5 = 2x − 7') },
     { row: 1, key: 'method', type: 'select', options: ['pq', 'formula'], labels: { en: { pq: 'pq formula', formula: 'Quadratic formula' }, sv: { pq: 'pq-formeln', formula: 'Lösningsformeln (abc)' } }, label: L('Second degree', 'Andragrads') },
-    { row: 1, key: 'hide', type: 'bool', label: L('Exercise: hide the solution', 'Övning: dölj lösningen') },
-    { row: 1, key: 'reveal', type: 'button', primary: true, when: { hide: [true] }, label: L('Show / hide solution', 'Visa / dölj lösningen') },
+    ...HIDE_FIELDS,
   ],
-  validate: d => (d.eq == null || str(d.eq, 300)) && (d.method == null || d.method === 'pq' || d.method === 'formula') && (d.hide == null || typeof d.hide === 'boolean') && (d.shown == null || typeof d.shown === 'boolean'),
+  validate: d => (d.eq == null || str(d.eq, 300)) && (d.method == null || d.method === 'pq' || d.method === 'formula') && bool(d.hide) && bool(d.shown),
   change(it, key) {
     if (key === 'reveal') it.data.shown = !it.data.shown;
     else if (key === 'hide' || key === 'eq') it.data.shown = false;            // a new exercise starts hidden
   },
   fitKeys: ['eq', 'method', 'hide', 'shown', 'reveal'], fitAnchor: 'topleft',
-  fit(it, measure) {
-    const m = measure || ((s, px) => String(s).length * px * 0.55);
-    const g = solveGeo(it.data, 'sv', m, it.w), e = solveGeo(it.data, 'en', m, it.w);
-    const widest = Math.max(...[...g.rows, ...e.rows].map(r => (r.box.error ? 0 : r.box.w)), 0);
-    return { w: Math.max(it.w, Math.min(1400, Math.ceil(widest / (1 - SAY_W) + 40))), h: Math.ceil(Math.max(g.h, e.h, 80)) };
-  },
-  draw(c, it, ctx) {
-    card(c, it, ctx);
-    const l = ctx.locale === 'sv' ? 'sv' : 'en', d = it.data, g = solveGeo(d, l, measureWith(c, ctx), it.w), ink = ctx.col('#1e1e1e'), mid = ctx.col('#868e96');
-    c.save(); c.beginPath(); c.rect(it.x, it.y, it.w, it.h); c.clip();
-    const sayW = it.w * SAY_W, fx = it.x + sayW;
-    let y = it.y + 12;
-    if (g.error) { text(c, g.error, it.x + 14, y + 16, 14, ctx.col('#e03131'), ctx); text(c, String(d.eq || ''), it.x + 14, y + 36, 13, mid, ctx); c.restore(); return; }
-    g.rows.forEach((row, i) => {
-      const answer = row.answer;
-      if (i > 0) { c.strokeStyle = ctx.col('#f1f3f5'); c.lineWidth = 1; c.beginPath(); c.moveTo(it.x + 10, y); c.lineTo(it.x + it.w - 10, y); c.stroke(); }
-      text(c, row.say, it.x + 14, y + row.h / 2, 12, i === 0 ? ink : mid, ctx, 'left', 'middle', i === 0 ? '600' : '');
-      if (row.box.error) text(c, row.tex, fx, y + row.h / 2, 13, mid, ctx, 'left', 'middle');
-      else {
-        const k = Math.min(1, (it.x + it.w - 12 - fx) / Math.max(1, row.box.w));
-        c.save(); c.translate(fx, y + row.h / 2); c.scale(k, k); drawOps(c, row.box, 0, (row.box.a - row.box.d) / 2, answer ? ctx.col('#1864ab') : ink, ctx.font); c.restore();
-      }
-      y += row.h;
-    });
-    if (g.hidden) {
-      c.fillStyle = ctx.col('#f8f9fa'); c.strokeStyle = ctx.col('#dee2e6'); c.setLineDash([5, 4]);
-      c.beginPath(); if (c.roundRect) c.roundRect(it.x + 12, y + 4, it.w - 24, 30, 6); else c.rect(it.x + 12, y + 4, it.w - 24, 30); c.fill(); c.stroke(); c.setLineDash([]);
-      text(c, l === 'sv' ? 'Lösningen är dold – försök själv först' : 'The solution is hidden – try it yourself first', it.x + it.w / 2, y + 19, 13, mid, ctx, 'center', 'middle');
-    }
-    c.restore();
-  },
+  fit(it, measure) { return fitSteps(it, measure, solveLines); },
+  draw(c, it, ctx) { drawSteps(c, it, ctx, solveLines, it.data.eq); },
 };
 
-export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind];
+// ---------------------------------------------------------------- systems of linear equations
+const SYS_RULES = {
+  en: { start: 'System of equations', tidy: 'Unknowns to the left', swap: 'Swap ({a}) and ({b})', scale: 'Multiply ({row}) by {by}', elimSub: '({row}) − {by} · ({from})', elimAdd: '({row}) + {by} · ({from})',
+    drop: 'Remove 0 = 0', never: 'Impossible: no solution', infinite: 'Infinitely many solutions', answer: 'Solution', check: 'Check: every equation holds' },
+  sv: { start: 'Ekvationssystem', tidy: 'Obekanta till vänster', swap: 'Byt plats på ({a}) och ({b})', scale: 'Multiplicera ({row}) med {by}', elimSub: '({row}) − {by} · ({from})', elimAdd: '({row}) + {by} · ({from})',
+    drop: 'Stryk 0 = 0', never: 'Omöjligt: saknar lösning', infinite: 'Oändligt många lösningar', answer: 'Lösning', check: 'Kontroll: alla ekvationer stämmer' },
+};
+const sysCache = new Map();
+function sysSolved(text) {
+  if (sysCache.has(text)) return sysCache.get(text);
+  let r; try { r = solveSystem(text); } catch (e) { r = { error: e instanceof SolveError ? e : new SolveError('not understood') }; }
+  if (sysCache.size > 100) sysCache.clear(); sysCache.set(text, r); return r;
+}
+function systemLines(d, l) {
+  const r = sysSolved(String(d.eqs || '')), W = SYS_RULES[l];
+  if (r.error) {
+    const m = String(r.error.message), n = /^equation (\d+): (.*)$/.exec(m), inner = n ? n[2] : m;
+    const sv = { 'not linear': 'inte linjär', 'no equations': 'inga ekvationer', 'no unknowns': 'inga obekanta', 'too many equations': 'högst 6 ekvationer', 'too many unknowns': 'högst 6 obekanta' };
+    const word = l === 'sv' ? (sv[inner] || solveErr({ message: inner }, 'sv')) : inner;
+    return { error: n ? (l === 'sv' ? `Ekvation ${n[1]}: ${word}` : `Equation ${n[1]}: ${word}`) : word, lines: [] };
+  }
+  const lines = [], hidden = !!(d.hide && !d.shown);
+  for (const s of r.steps) {
+    const say = (s.rule === 'elim' ? W[s.sign < 0 ? 'elimAdd' : 'elimSub'] : W[s.rule])
+      .replace('{a}', s.a).replace('{b}', s.b).replace('{row}', s.row).replace('{from}', s.from).replace('{by}', s.rule === 'elim' ? String(s.byText).replace(/^−/, '') : s.byText);
+    const tex = s.rule === 'check' ? (s.ok ? '✓' : '✗') : s.tex;
+    lines.push({ rule: s.rule, say, tex, answer: !hidden && (s.rule === 'answer' || s.rule === 'infinite' || s.rule === 'never') });
+    if (hidden) break;
+  }
+  return { lines, hidden };
+}
+const systemKind = {
+  id: 'math.system', pack: 'math', version: 1, label: L('System of equations', 'Ekvationssystem'),
+  defaults: () => ({ w: 560, h: 420, data: { eqs: '2x + 3y = 7\nx - y = 1', hide: false, shown: false } }),
+  fields: [
+    { row: 0, key: 'eqs', type: 'textarea', maxLength: 1200, rows: 4, label: L('One equation a line, e.g. 2x + 3y = 7', 'En ekvation per rad, t.ex. 2x + 3y = 7') },
+    ...HIDE_FIELDS,
+  ],
+  validate: d => (d.eqs == null || str(d.eqs, 1200)) && bool(d.hide) && bool(d.shown),
+  change(it, key) {
+    if (key === 'reveal') it.data.shown = !it.data.shown;
+    else if (key === 'hide' || key === 'eqs') it.data.shown = false;           // a new exercise starts hidden
+  },
+  fitKeys: ['eqs', 'hide', 'shown', 'reveal'], fitAnchor: 'topleft',
+  fit(it, measure) { return fitSteps(it, measure, systemLines); },
+  draw(c, it, ctx) { drawSteps(c, it, ctx, systemLines, it.data.eqs); },
+};
+
+export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind];
 export function register(reg) {
   for (const k of KINDS) reg.registerKind(k);
   reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });

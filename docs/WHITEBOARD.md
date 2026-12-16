@@ -75,7 +75,12 @@ one of those fields changes; `fitAnchor: 'topleft'` keeps the corner in place), 
   - Roots are fractions or simplified square roots (`−1 ± √2`, `√2/2`) with decimals alongside, a double root is shown once, and "no real solutions" is stated when there are none.
 - Degree 3 to 12 are solved numerically (sign changes plus double roots).
 - Each step is worded in the user's language and the equation is typeset. Lines that only repeat the one before are left out.
-- Exercise mode ("hide the solution") shows only the equation until someone presses Show. A new equation hides the solution again.
+- Systems of linear equations (`math.system`, `src/math/system.mjs`) take one equation per line, with 1–6 equations and up to 6 unknowns.
+  - They are solved by Gauss–Jordan elimination with exact fractions. Every row operation is named, e.g. "(2) − 2 · (1)" or "Multiply (2) by 1/5", and the system is typeset with a brace.
+  - Equations like `y = 2x + 1` are first rewritten with the unknowns on the left. The pivot prefers a coefficient of ±1, which keeps the fractions small.
+  - The result is one solution plus a check against the original equations, "no solution" shown as `0 = 1`, or infinitely many given in terms of the free unknowns (`x = 2 − y, y ∈ ℝ`).
+  - Errors name the equation ("equation 2: not linear"). `e` cannot be an unknown, because it is Euler's number.
+- Exercise mode ("hide the solution") shows only the equation until someone presses Show. A new equation hides the solution again. Both solver cards share this mode and their drawing code.
 
 ## Software & Systems pack (`code`, theme "Software & Systems")
 

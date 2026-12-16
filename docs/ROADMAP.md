@@ -50,7 +50,9 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
   - Learning & Knowledge: flashcards with a study session, a timeline (BC dates, spans, and a month or day axis for short spans), and Cornell notes.
   - Each pack has its theme. Service worker cache `ping-v8`. Tag `wb-m8-biz-story-learn`.
 - 2026-12-16: M9: Math phase 2, part 1: equations solved step by step (exact fractions, pq formula or quadratic formula, simplified roots, a check, numeric roots for higher degrees) and exercise mode with the solution hidden. Tag `wb-m9-solve`.
-- Next: Math phase 2, part 2 (interactive geometry with points you drag, and systems of linear equations). After that, roles and capabilities with server-side enforcement (this needs the owner's approval for the Supabase changes), then the deferred bug hunt.
+- 2026-12-16: M10: systems of linear equations solved by elimination with every row operation shown (one solution with a check, no solution, or infinitely many with free unknowns), and exercise mode. Braces in `cases`/matrices are now drawn wide enough to read as braces. Tag `wb-m10-systems`.
+- Note: during the M9 run four e2e tests failed in the minified stage, because I edited the test files for M10 while it was running. The stage reads test files from disk but tests the `dist/` built earlier. The M9 content itself was green, and M10's clean run covers both. Rule kept: no edits to `tests/` while build-test runs.
+- Next: Math phase 2, part 3 (interactive geometry with points you drag). After that, roles and capabilities with server-side enforcement (this needs the owner's approval for the Supabase changes), then the deferred bug hunt.
 - Known limit: poll votes are last-write-wins, so two clicks in the same instant can lose one vote. If polls need to be exact, give each voter their own field, or count votes on the server.
 - Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.
 

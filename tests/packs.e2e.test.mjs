@@ -90,7 +90,7 @@ test('a plain board has no pack tools and has not loaded any pack; the math them
   assert.equal(await h.evaluate(() => PingPacks.has('math')), false);
   assert.equal(await h.evaluate(() => wb.board.theme), 'general');
   await themeMenu(h, 'Mathematics');
-  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
   await h.waitForFunction(() => PingPacks.has('math'));
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   assert.deepEqual(s.errors, []);
@@ -109,7 +109,7 @@ test('the theme is saved with the board and survives a reload; switching back ke
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]');
   await h.waitForFunction(() => wb.board && wb.board.theme === 'math' && Object.keys(wb.board.items).length);
-  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
   await h.waitForFunction(() => PingPacks.has('math'));              // loaded because the board holds a math object
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
@@ -124,7 +124,7 @@ test('a pack can also be switched on by itself, on a general board', async () =>
   const pack = h.locator('#pop button', { hasText: '☐ Mathematics' });
   await pack.click();
   assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', ['math']]);
-  assert.equal((await ptools(h)).length, 9);
+  assert.equal((await ptools(h)).length, 10);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
@@ -348,7 +348,7 @@ test('tools can be pinned and hidden, and a workspace saved and used on another 
   await h.click('[data-wb-tp="apply"][data-name="Geometry lesson"]');
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   const after = await ptools(h);
-  assert.equal(after[0], 'math.protractor'); assert.ok(!after.includes('math.calc')); assert.equal(after.length, 8);
+  assert.equal(after[0], 'math.protractor'); assert.ok(!after.includes('math.calc')); assert.equal(after.length, 9);
   // it is remembered after a reload (once saved); deleting the workspace keeps the board as it is
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]'); await h.waitForFunction(() => wb.board && wb.board.theme === 'math');
@@ -494,6 +494,20 @@ test('solving an equation step by step, and as an exercise with the solution hid
   const hidden = await obj(); assert.equal(hidden.data.hide, true); assert.ok(hidden.h < a.h, 'the card shrinks while the solution is hidden');
   await h.click('[data-wb-fbtn="reveal"]');
   const shown = await obj(); assert.equal(shown.data.shown, true); assert.ok(shown.h > hidden.h);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('a system of equations, solved by elimination on the board', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.system"]'); await h.waitForSelector('textarea[data-wb-field="eqs"]');
+  const obj = () => h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'math.system'));
+  const small = await obj();
+  await h.fill('textarea[data-wb-field="eqs"]', 'x + y + z = 6\n2x - y + z = 3\nx + 2y - z = 2'); await h.dispatchEvent('textarea[data-wb-field="eqs"]', 'change');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'math.system' && i.data.eqs.startsWith('x + y + z')));
+  const big = await obj(); assert.ok(big.h > small.h, 'three unknowns take more steps');
+  assert.equal(big.x, small.x); assert.equal(big.y, small.y);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
