@@ -427,17 +427,57 @@ kbd { font-size: calc(12px * var(--ts, 1)); line-height: 1; padding: 2px 5px; bo
 /* One view for notes: the note is shown formatted, and the part you work on opens in place as Markdown. That part is
    a window onto the real editor (which holds the whole note): the window clips it to the lines of that part, and the
    editor is moved up so those lines show. Its text lines up with the formatted text around it. */
-.md.live { cursor: text; }
-.md.live > [data-sl], .md.live li[data-sl] { border-radius: 6px; transition: background-color .12s; }
-.md.live > [data-sl]:hover, .md.live li[data-sl]:hover { background-color: color-mix(in srgb, var(--accent) 6%, transparent); }
-/* contain: the window has a fixed height, so the editor resizing inside it on every key never re-lays out the rest of the note */
-.md.live .live-ed { contain: size layout paint; position: relative; overflow: clip; margin: .45em -17px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
-.md.live .live-ed > .ed-wrap { position: absolute; left: 0; right: 0; top: 0; background: transparent; }
-.md.live .ed-wrap > .ed-in, .md.live .ed-wrap > .ed-hl, .md.live .ed-wrap > .ed-find { border-color: transparent; }
-.md.live .ed-wrap > .ed-in { min-height: 0; }
-.md.live .ed-wrap > pre { user-select: none; }
+/* The notes editor (src/notes/editor.mjs): the whole note is one formatted page you type in. */
+.note-ed { min-width: 0; }
+.md.pm { outline: none; white-space: pre-wrap; word-wrap: break-word; cursor: text; position: relative; font-variant-ligatures: none; }
+.md.pm:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.md.pm.mono { font-family: var(--mono); font-size: calc(13.5px * var(--ts, 1)); }
+.md.pm > .is-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; float: left; height: 0; white-space: pre-wrap; }
+.md.pm li > p, .md.pm blockquote > p, .md.pm td > p, .md.pm th > p { margin: 0; }
+.md.pm blockquote > p + p { margin-top: .5em; }
+.md.pm li.task { display: flex; align-items: flex-start; gap: 6px; }
+.md.pm li.task > input { margin-top: .35em; flex: none; }
+.md.pm li.task > .task-text { flex: 1; min-width: 0; }
+.md.pm li.task.checked > .task-text { color: var(--muted); text-decoration: line-through; }
+.md.pm .pm-code pre { padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.md.pm .pm-code.is-flow pre { border-bottom: 1px solid var(--line); }
+.md.pm .flow-preview { padding: 8px; background: var(--surface); }
+.md.pm .flow-preview .flow { margin: 0; }
+.md.pm table { border-collapse: collapse; table-layout: fixed; width: 100%; overflow: hidden; }
+.md.pm td, .md.pm th { vertical-align: top; min-width: 3em; position: relative; }
+.md.pm .selectedCell::after { content: ''; position: absolute; inset: 0; background: var(--accent-soft); pointer-events: none; }
+.md.pm .tableWrapper { overflow-x: auto; margin: .6em 0; }
+.md.pm .nimg-box { display: inline-block; position: relative; max-width: 100%; vertical-align: bottom; line-height: 0; }
+.md.pm .nimg-box img.nimg { margin: 2px 0; }
+.md.pm .nimg-box.selected img { outline: 3px solid var(--accent); }
+.md.pm .nimg-grip { position: absolute; right: -5px; bottom: -3px; width: 14px; height: 14px; border-radius: 4px; background: var(--accent); border: 2px solid var(--surface); cursor: nwse-resize; opacity: 0; transition: opacity .12s; touch-action: none; }
+.md.pm .nimg-box:hover .nimg-grip, .md.pm .nimg-box.selected .nimg-grip { opacity: 1; }
+.md.pm .nurl { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.md.pm a { cursor: text; }
+.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; }
+.ProseMirror-gapcursor:after { content: ''; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid var(--ink); animation: pm-blink 1.1s steps(2, start) infinite; }
+@keyframes pm-blink { to { visibility: hidden; } }
+.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.md.pm .ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.md.pm hr.ProseMirror-selectednode { outline-offset: 4px; }
+.find-hit { background: color-mix(in srgb, var(--warn) 30%, transparent); border-radius: 2px; }
+.find-hit.cur { background: color-mix(in srgb, var(--warn) 70%, transparent); }
+.pm-menu { position: absolute; z-index: 60; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 32, 30, .18); padding: 4px; }
+.pm-menu[hidden] { display: none; }
+.pm-bubble, .pm-tablebar { display: flex; gap: 2px; align-items: center; }
+.pm-menu button { border: 0; background: transparent; color: var(--ink); min-width: 30px; height: 30px; padding: 0 7px; border-radius: 7px; cursor: pointer; font: inherit; font-size: calc(14px * var(--ts, 1)); }
+.pm-menu button:hover, .pm-menu button[aria-pressed="true"], .pm-menu button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.pm-menu button.danger:hover { background: color-mix(in srgb, var(--danger, #c0392b) 15%, transparent); color: var(--danger, #c0392b); }
+.pm-menu .sep { width: 1px; align-self: stretch; background: var(--line); margin: 4px 3px; }
+.pm-menu code { background: none; font-size: .85em; }
+.pm-slash { display: flex; flex-direction: column; min-width: 230px; max-height: 320px; overflow-y: auto; }
+.pm-slash button { display: flex; gap: 10px; align-items: center; justify-content: flex-start; text-align: left; height: 34px; }
+.pm-slash .ic { width: 26px; text-align: center; color: var(--muted); font-size: .85em; }
+.note-tools .nt-block { min-width: 88px; }
+.note-tools .nt-hint { margin-left: auto; color: var(--muted); font-size: calc(12px * var(--ts, 1)); white-space: nowrap; align-self: center; }
+.note-tools button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 720px) { .note-tools .nt-hint { display: none; } }
 .md button, .md .code-bar, .md input[type=checkbox] { user-select: none; }   /* copied text never picks up ⏰, Copy or language labels */   /* a selection dragged across the open part skips its colour layers */
-.md.live .ed-wrap > .ed-in:focus { border-color: transparent; box-shadow: none; }
 /* the note's buttons and toolbar stay at the top of the window while you scroll through a long note */
 .note-head { position: sticky; top: 0; z-index: 20; display: flex; flex-direction: column; gap: 8px; padding: 8px 0; margin: -8px 0; background: var(--bg); transition: box-shadow .15s; }
 .note-head.stuck { box-shadow: 0 10px 12px -12px rgba(0, 0, 0, .45); }
@@ -1070,21 +1110,26 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <button class="btn sm ghost danger phone-only" type="button" data-act="del-note" id="noteDelBtn" data-i18n="delete">Ta bort</button>
         </div>
         <div class="note-tools" id="noteTools" role="toolbar" aria-label="Formatering" data-i18n-aria="toolsAria">
+          <button type="button" class="nt-block" data-act="note-block" aria-haspopup="menu" title="Textstil: rubrik eller vanlig text" aria-label="Textstil: rubrik eller vanlig text" data-i18n-title="fmtBlock" data-i18n-aria="fmtBlock"><span id="noteBlockLbl">Text</span> ▾</button>
+          <span class="sep" aria-hidden="true"></span>
           <button type="button" data-fmt="bold" title="Fetstil (Ctrl+B)" aria-label="Fetstil (Ctrl+B)" data-i18n-title="fmtBold" data-i18n-aria="fmtBold"><b>B</b></button>
           <button type="button" data-fmt="italic" title="Kursiv (Ctrl+I)" aria-label="Kursiv (Ctrl+I)" data-i18n-title="fmtItalic" data-i18n-aria="fmtItalic"><i>I</i></button>
           <button type="button" data-fmt="strike" title="Genomstruken" aria-label="Genomstruken" data-i18n-title="fmtStrike" data-i18n-aria="fmtStrike"><s>S</s></button>
-          <button type="button" data-fmt="heading" title="Rubrik (klicka igen för mindre rubrik)" aria-label="Rubrik" data-i18n-title="fmtHeading" data-i18n-aria="fmtHeading">H</button>
+          <button type="button" data-fmt="code" title="Kod i texten (Ctrl+E)" aria-label="Kod i texten (Ctrl+E)" data-i18n-title="fmtCodeKey" data-i18n-aria="fmtCodeKey"><code>&lt;/&gt;</code></button>
+          <button type="button" data-fmt="link" title="Länk (Ctrl+K)" aria-label="Länk (Ctrl+K)" data-i18n-title="fmtLinkKey" data-i18n-aria="fmtLinkKey">🔗</button>
           <span class="sep" aria-hidden="true"></span>
           <button type="button" data-fmt="ul" title="Punktlista" aria-label="Punktlista" data-i18n-title="fmtUl" data-i18n-aria="fmtUl">•</button>
           <button type="button" data-fmt="ol" title="Numrerad lista" aria-label="Numrerad lista" data-i18n-title="fmtOl" data-i18n-aria="fmtOl">1.</button>
           <button type="button" data-fmt="task" title="Checklista" aria-label="Checklista" data-i18n-title="fmtTask" data-i18n-aria="fmtTask">☑ <span class="lbl" data-i18n="fmtTask">Checklista</span></button>
           <button type="button" data-fmt="quote" title="Citat" aria-label="Citat" data-i18n-title="fmtQuote" data-i18n-aria="fmtQuote">❝</button>
           <span class="sep" aria-hidden="true"></span>
-          <button type="button" data-fmt="link" title="Länk" aria-label="Länk" data-i18n-title="fmtLink" data-i18n-aria="fmtLink">🔗</button>
-          <button type="button" data-act="note-tools-more" title="Mer: kod, tabell, diagram, bild, datum, avdelare" aria-label="Mer: kod, tabell, diagram, bild, datum, avdelare" aria-haspopup="menu" data-i18n-title="toolsMore" data-i18n-aria="toolsMore">⋯ <span class="lbl" data-i18n="navMore">Mer</span></button>
+          <button type="button" data-fmt="table" title="Tabell" aria-label="Tabell" data-i18n-title="fmtTable" data-i18n-aria="fmtTable">▦ <span class="lbl" data-i18n="fmtTable">Tabell</span></button>
+          <button type="button" data-fmt="picture" title="Bild" aria-label="Bild" data-i18n-title="fmtPicture" data-i18n-aria="fmtPicture">🖼 <span class="lbl" data-i18n="fmtPicture">Bild</span></button>
+          <button type="button" data-act="note-tools-more" title="Mer: kodblock, diagram, avdelare, datum" aria-label="Mer: kodblock, diagram, avdelare, datum" aria-haspopup="menu" data-i18n-title="toolsMore" data-i18n-aria="toolsMore">⋯ <span class="lbl" data-i18n="navMore">Mer</span></button>
           <span class="sep" aria-hidden="true"></span>
           <button type="button" data-fmt="remind" title="Gör en påminnelse av raden där markören står" aria-label="Gör en påminnelse av raden där markören står" data-i18n-title="fmtRemind" data-i18n-aria="fmtRemind">⏰ <span class="lbl" data-i18n="fmtRemindShort">Påminn</span></button>
           <button type="button" data-act="find-open" title="Sök i anteckningen (Ctrl+F)" aria-label="Sök i anteckningen (Ctrl+F)" data-i18n-title="findOpen" data-i18n-aria="findOpen">🔍</button>
+          <span class="nt-hint" data-i18n="slashHint">Skriv / för fler</span>
         </div>
         <div class="find-bar" id="findBar" hidden>
           <input class="input" id="findInput" type="search" autocomplete="off" spellcheck="false" placeholder="Sök i anteckningen" aria-label="Sök i anteckningen" data-i18n-ph="findPh" data-i18n-aria="findPh">
@@ -1100,7 +1145,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
         </div>
         </div>
         <div class="note-body" id="noteBody">
-          <div class="md live" id="notePreview"><div class="live-ed" id="liveEd" hidden><div class="ed-wrap" id="noteWrap"><pre class="ed-find" id="noteFind" aria-hidden="true"></pre><pre class="ed-find ed-measure" id="noteMeasure" aria-hidden="true"></pre><pre class="ed-hl" id="noteHl" aria-hidden="true"></pre><textarea id="noteText" class="ed-in" spellcheck="false" placeholder="# Rubrik&#10;&#10;Skriv vad som helst. Använd knapparna ovanför för fetstil, listor och checklistor." aria-label="Anteckningstext" data-i18n-ph="notePh" data-i18n-aria="noteAria"></textarea></div></div></div>
+          <div class="note-ed" id="noteEditor"></div>
         </div>
       </div>
     </div>
@@ -2131,6 +2176,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
 </div>
 
 <script src="packs/core.js"></script>
+<script src="packs/notes.js"></script>
 <script>
 // The last few errors in this window, for "Rapportera ett problem" (sent only if the person leaves "Skicka med teknisk
 // information" ticked, and shown to them first). Messages and where in the code, nothing else.
@@ -3982,6 +4028,7 @@ let isActiveWindow = !navigator.locks;   // only the window holding the editor l
 let lastSavedAt = null, lastSaveError = '';
 function save() {
   if (!isActiveWindow) return;
+  if (typeof noteSync === 'function') noteSync();
   stampChanges(S, base);
   S.savedAt = Date.now();
   const err = writeLocal();
@@ -4126,7 +4173,7 @@ async function syncFile() {
     if (remote) {
       const merged = mergeData(S, remote);
       if (syncKey(merged) !== syncKey(S)) { applyMerged(merged); toast(t('loadedFromFile')); }
-      if (await pullImages(remote.images)) paintPreview();
+      if (await pullImages(remote.images) && NE) NE.refreshImages();
     }
     const images = await imagesForFile(remote && remote.images);
     const imgKey = m => Object.keys(m || {}).sort().join();
@@ -4144,18 +4191,18 @@ async function syncFile() {
 }
 // Put merged data in place without disturbing what the person is doing right now.
 function applyMerged(m) {
-  const old = curNote, typing = document.activeElement === noteText && !!old;
+  noteSync();
+  const old = curNote, typing = !!(NE && NE.hasFocus()) && !!old;
   S = m; rebase();
   curNote = old ? S.notes.find(n => n.id === old.id && isLive(n)) || null : null;
   if (typing) {
     if (!curNote) { curNote = S.notes.find(n => n.id === old.id) || old; curNote.trashed = null; if (!S.notes.includes(curNote)) S.notes.unshift(curNote); }   // deleted elsewhere while being typed in: keep it
-    if (curNote.text !== noteText.value) { curNote.text = noteText.value; curNote.modified = Date.now(); }
+    const mine = NE.getText(); if (curNote.text !== mine) { curNote.text = mine; curNote.modified = Date.now(); }
   }
   save();                                 // stamps only what was kept from the typing above
   renderAll();
   if (!typing) {
-    keepCaret(curNote ? curNote.text : '');
-    paintPreview();
+    if (NE) NE.setText(curNote ? curNote.text : '', { keep: true });
     updateNoteStatus();
   }
   for (const id of [...openAlerts.keys()]) { const r = find(id); if (!r || r.done) closeAlert(id); }
@@ -4356,8 +4403,9 @@ function inlineMd(text) {
   s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => `<a href="${esc(links[i][1])}" target="_blank" rel="noopener">${esc(links[i][0])}</a>`);
   s = s.replace(/\u0002(\d+)\u0002/g, (_, i) => {
     // alt is an attribute: code in it goes back as plain text, not as <code>
-    const [alt0, u] = imgs[i], alt = alt0.replace(/\u0000(\d+)\u0000/g, (_, k) => codes[k]), src = u.startsWith('ping-img:') ? imgCache.get(u.slice(9)) : u;
-    return src ? `<img class="nimg" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">` : `<span class="nimg-missing">🖼 ${esc(alt || t('imgAlt'))}</span>`;
+    const [alt0, u] = imgs[i], alt1 = alt0.replace(/\u0000(\d+)\u0000/g, (_, k) => codes[k]), src = u.startsWith('ping-img:') ? imgCache.get(u.slice(9)) : u;
+    const wm = alt1.match(/\|(\d{2,4})$/), alt = wm ? alt1.slice(0, -wm[0].length) : alt1;      // ![text|320](…): shown 320 px wide
+    return src ? `<img class="nimg" src="${esc(src)}" alt="${esc(alt)}" loading="lazy"${wm ? ` width="${+wm[1]}"` : ''}>` : `<span class="nimg-missing">🖼 ${esc(alt || t('imgAlt'))}</span>`;
   });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[i])}</code>`).replace(/\u0004(\d+)\u0004/g, (_, i) => esc(escs[i]));
 }
@@ -4422,7 +4470,7 @@ function renderMarkdown(src) {
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
       flushPara(); closeList();
-      const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const cells = l => l.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').split(/(?<!\\)\|/).map(c => c.trim());     // \| is a | in a cell
       const head = cells(line), tl = i; i += 2; const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(cells(lines[i++]));
       out.push(`<div class="tbl" data-sl="${tl}"><table><thead><tr>${head.map(c => `<th>${inlineMd(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inlineMd(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
@@ -4443,6 +4491,12 @@ function renderMarkdown(src) {
       out.push(`<li data-sl="${i}">${inlineMd(m[2])}</li>`); i++; continue;
     }
     if (!line.trim()) { flushPara(); closeList(); i++; continue; }
+    // a line indented by two spaces right under a list item continues that item (the editor writes line breaks in items so)
+    if (list && /^(?: {2,}|\t)\s*\S/.test(line) && /<\/li>$/.test(out[out.length - 1])) {
+      const more = '<br>' + inlineMd(line.trim()), last = out[out.length - 1];
+      out[out.length - 1] = /^<li class="task/.test(last) ? last.replace(/<\/span>(<button[\s\S]*<\/li>)$/, more + '</span>$1') : last.replace(/<\/li>$/, more + '</li>');
+      i++; continue;
+    }
     closeList(); if (!para.length) paraStart = i; para.push(line); i++;
   }
   flushPara(); closeList();
@@ -5122,7 +5176,6 @@ setInterval(() => {
 
 // ---------------------------------------------------------------- notes
 let curNote = null, noteTimer = null;
-const noteText = $('noteText');
 const noteTitle = n => { const l = (n.text || '').split('\n').map(x => x.trim().replace(/^#+\s*/, '')).filter(Boolean); return l[0] ? l[0].slice(0, 80) : t('noteEmpty'); };
 const notePreviewText = n => { const l = (n.text || '').split('\n').map(x => x.trim()).filter(Boolean); return (l[1] || '').replace(/^[#>*\-\s]+/, ''); };
 // Notes in the trash (n.trashed) and saved templates (n.template) stay in S.notes so they sync like any edit.
@@ -5145,342 +5198,124 @@ function renderNotes() {
   $('trashBtn').textContent = t('trashBtn', S.notes.filter(n => n.trashed).length);
   $('dataCount').textContent = t('dataCount', S.reminders.length, liveNotes().length);
 }
-// ---------------------------------------------------------------- notes: one view (live preview)
-// The note is always shown formatted. The part you work on (a paragraph, heading, list item, quote, table or code
-// block) opens in place as Markdown, in a window onto the real editor. The editor always holds the whole note, so the
-// toolbar, find, code suggestions, undo and the keyboard work exactly as before. When the cursor leaves the window
-// (arrow keys, a click on another part, find, undo), the part it lands in opens instead.
-const liveEd = $('liveEd');
-let live = null;            // { a, b }: the note lines [a, b) shown in the editor window; null while all of it is formatted
-let liveUnits = [], liveRows = 0, liveTimer = null;
-const liveOpen = () => !!live && !liveEd.hidden;
-// The cursor in the note, as Pinglapp remembers it. While the editor doesn't have the keyboard focus, the browser may
-// quietly reset its cursor to the start (Edge does after a checkbox is ticked), and the open part follows the cursor,
-// so the note would jump to its beginning. So the cursor is tracked while you work and put back when you return.
-let liveSel = [0, 0];
-const edHasFocus = () => document.activeElement === noteText;
-const selNow = () => edHasFocus() ? [noteText.selectionStart, noteText.selectionEnd] : liveSel;
-function setSel(a, b = a) { liveSel = [a, b]; noteText.setSelectionRange(a, b); }
-const trackSel = () => { if (edHasFocus()) liveSel = [noteText.selectionStart, noteText.selectionEnd]; };
-['select', 'keyup', 'mouseup', 'input', 'selectionchange'].forEach(ev => noteText.addEventListener(ev, trackSel));
-document.addEventListener('selectionchange', trackSel);
-noteText.addEventListener('focus', () => { const n = noteText.value.length; noteText.setSelectionRange(Math.min(liveSel[0], n), Math.min(liveSel[1], n)); });
-function lineAt(pos) { const v = noteText.value; let n = 0; for (let i = 0; i < pos && i < v.length; i++) if (v.charCodeAt(i) === 10) n++; return n; }
-function lineStart(rows, l) { let p = 0; for (let k = 0; k < l && k < rows.length; k++) p += rows[k].length + 1; return p; }
-// The lines of the part that line L belongs to. Blank lines belong to the part above them, but are shown only when
-// the cursor is on one, so a part doesn't open with empty space around it.
-function liveRangeFor(L, rows) {
-  if (!liveUnits.length) return { a: 0, b: rows.length };
-  let k = 0;
-  for (let i = 0; i < liveUnits.length; i++) if (liveUnits[i].start <= L) k = i;
-  const a = k === 0 ? Math.min(liveUnits[0].start, L) : liveUnits[k].start, end = k + 1 < liveUnits.length ? liveUnits[k + 1].start : rows.length;
-  let b = end; while (b > a + 1 && !rows[b - 1].trim() && b - 1 > L) b--;
-  return { a, b };
-}
-function paintPreview() {
-  clearTimeout(liveTimer); liveTimer = null;
-  const box = $('notePreview'), text = noteText.value, rows = text.split('\n');
-  const keep = liveOpen() && document.activeElement === noteText ? caretRect().top : null;   // the line being written stays put on screen
-  const tpl = document.createElement('template');
-  tpl.innerHTML = text.trim() ? renderMarkdown(text) : '';
-  markPreviewSugs(tpl.content);
-  // the parts: the top-level blocks, with each item of a list as a part of its own
-  liveUnits = [];
-  for (const el of tpl.content.children) {
-    if (el.tagName === 'UL' || el.tagName === 'OL') { for (const li of el.children) if (li.dataset.sl != null) liveUnits.push({ start: +li.dataset.sl }); }
-    else if (el.dataset.sl != null) liveUnits.push({ start: +el.dataset.sl });
-  }
-  liveUnits.sort((x, y) => x.start - y.start);
-  if (!text.trim()) live = { a: 0, b: rows.length };           // an empty note is always open for writing
-  else if (live && live.all && liveHasSel()) live = { a: 0, b: rows.length, all: true };   // Ctrl+A twice, or a drag across parts: all of it while something is selected
-  else if (live) live = liveRangeFor(lineAt(selNow()[1]), rows);
-  const where = start => !live || start < live.a ? 'before' : start < live.b ? null : 'after';
-  const parts = { before: document.createDocumentFragment(), after: document.createDocumentFragment() };
-  for (const el of [...tpl.content.children]) {
-    if (el.tagName === 'UL' || el.tagName === 'OL') {
-      // a list is split around the window: the items above it, and the items below it in a list of their own
-      let cur = null, curPlace = null, n = 0;
-      for (const li of [...el.children]) {
-        n++;
-        const place = li.dataset.sl != null ? where(+li.dataset.sl) : curPlace || 'before';
-        if (!place) { cur = null; curPlace = null; continue; }
-        if (!cur || place !== curPlace) { cur = el.cloneNode(false); if (el.tagName === 'OL' && n > 1) cur.start = (el.start || 1) + n - 1; parts[place].append(cur); curPlace = place; }
-        cur.append(li);
-      }
-    } else {
-      const place = el.dataset.sl != null ? where(+el.dataset.sl) : 'before';
-      if (place) parts[place].append(el);
-    }
-  }
-  for (const n of [...box.childNodes]) if (n !== liveEd) n.remove();
-  box.insertBefore(parts.before, liveEd); box.append(parts.after);
-  liveEd.hidden = !live;
-  liveRows = rows.length;
-  if (live) noteOverlay.fit();          // the editor can't measure itself while the window is hidden
-  liveFit();
-  if (keep != null) { const now = caretRect().top; if (Math.abs(now - keep) > 1) scrollBy(0, now - keep); }
-  refreshSugs(text); updateSugBar();
-}
-// Size the window to its lines, measured in the invisible copy of the editor text. Where the window starts only
-// changes when the text above it does, so while you type in it, only its own lines are measured (fast in long notes).
-let liveTopCache = null;
-function liveFit() {
-  if (!liveOpen()) return;
-  const meas = $('noteMeasure'), v = noteText.value, rows = v.split('\n'), a = Math.min(live.a, rows.length - 1), b = Math.min(Math.max(live.b, a + 1), rows.length);
-  const prefix = lineStart(rows, a), key = [a, prefix, meas.clientWidth, meas.className].join('|'), pad = 8;
-  let top;
-  if (liveTopCache && liveTopCache.key === key) top = liveTopCache.top;
-  else { meas.innerHTML = esc(v.slice(0, prefix)) + '<span data-a></span>'; top = meas.querySelector('[data-a]').offsetTop; liveTopCache = { key, top }; }
-  meas.innerHTML = '<span data-a></span>' + esc(rows.slice(a, b).join('\n')) + '\n<span data-b></span>';
-  let h = meas.querySelector('[data-b]').offsetTop - meas.querySelector('[data-a]').offsetTop;
-  meas.textContent = '';
-  if (!noteText.value) h = Math.max(h, 110);                     // room for the hint in an empty note
-  $('noteWrap').style.top = (pad - top) + 'px';
-  liveEd.style.height = (Math.max(h, 20) + 2 * pad) + 'px';
-}
-// While typing, the window grows and shrinks with its part; the rest is formatted again once typing pauses.
-function liveOnInput() {
-  const rows = noteText.value.split('\n').length;
-  if (live) live.b = Math.max(live.a + 1, live.b + rows - liveRows);
-  liveRows = rows;
-  clearTimeout(liveTimer); liveTimer = setTimeout(paintPreview, 450);
-}
-// The cursor moved: if it left the window, open the part it is in now (right away, even while typing is still
-// pending a repaint, so the cursor is never out of sight).
-function liveSync() {
-  if (!liveOpen()) return;
-  if (live.all) { if (!liveHasSel() && !liveDrag) { live.all = false; paintPreview(); queueCaretCheck(); } return; }
-  const L = lineAt(noteText.selectionEnd);
-  if (L >= live.a && L < live.b) return;
-  paintPreview(); queueCaretCheck();
-}
-const liveAllSelected = () => { const [a, b] = selNow(); return a === 0 && b === noteText.value.length && b > 0; };
-const liveHasSel = () => { const [a, b] = selNow(); return b > a; };
-// Dragging a selection out of the open part (up or down) opens the whole note as one editor, so the selection can
-// keep growing across the parts (the editor scrolls along as you drag) and be deleted or typed over. It closes
-// again, back to the part at the cursor, once nothing is selected.
-let liveDrag = null;        // the mouse went down in the open editor and is still held
-noteText.addEventListener('mousedown', e => { liveDrag = e.button === 0 && liveOpen() && !live.all ? { expanded: false } : null; });
-addEventListener('mouseup', () => { liveDrag = null; }, true);
-addEventListener('mousemove', e => {
-  if (!liveDrag || liveDrag.expanded || !(e.buttons & 1) || !liveOpen() || live.all) return;
-  const r = liveEd.getBoundingClientRect();
-  if (e.clientY >= r.top && e.clientY <= r.bottom) return;
-  const ta = noteText, fwd = ta.selectionDirection !== 'backward';
-  if (ta.selectionStart === ta.selectionEnd) return;
-  const a = ta.selectionStart, b = ta.selectionEnd, rows = ta.value.split('\n');
-  liveDrag.expanded = true;
-  live = { a: 0, b: rows.length, all: true };
-  paintPreview();
-  ta.focus({ preventScroll: true });
-  ta.setSelectionRange(a, b, fwd ? 'forward' : 'backward'); liveSel = [a, b];
+// ---------------------------------------------------------------- notes: the editor
+// The open note is one formatted page you type in (src/notes/editor.mjs, in packs/notes.js): Ctrl+A, selecting and
+// copying work as anywhere else. The note is still kept as Markdown: the page is written back into curNote.text a
+// moment after each change (noteSync), and always before the note is saved, synced, shared, printed or left.
+Object.assign(T.en, {
+  notePh2: 'Write anything. Type / for headings, lists, tables, pictures and more.', slashHint: 'Type / for more',
+  fmtBlock: 'Text style: heading or plain text', blkText: 'Text', blkH: n => 'Heading ' + n, blkCode: 'Code',
+  fmtCodeKey: 'Code in the text (Ctrl+E)', fmtLinkKey: 'Link (Ctrl+K)', fmtCodeBlock: 'Code block',
+  slText: 'Text', slH1: 'Heading 1', slH2: 'Heading 2', slH3: 'Heading 3', slCode: 'Code block', flowName: 'Diagram',
+  imgResize: 'Drag to resize', tblRowAbove: 'Row above', tblRowBelow: 'Row below', tblColLeft: 'Column to the left', tblColRight: 'Column to the right',
+  tblDelRow: 'Delete row', tblDelCol: 'Delete column', tblDelete: 'Delete table',
 });
-// Ctrl+A selects the open part first; pressed again, it selects the whole note and opens all of it, so what is
-// selected is what you see (and what typing would replace).
-noteText.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a' || !liveOpen()) return;
-  const rows = noteText.value.split('\n'), s = lineStart(rows, live.a), end = Math.min(lineStart(rows, live.b) - 1, noteText.value.length);
-  e.preventDefault();
-  const partSelected = noteText.selectionStart === s && noteText.selectionEnd === end;
-  if (!live.all && !partSelected) { setSel(s, end); return; }
-  setSel(0, noteText.value.length);
-  live = { a: 0, b: rows.length, all: true };
-  paintPreview();
+Object.assign(T.sv, {
+  // labels the editor builds itself (the toolbar's Swedish is in the HTML, the editor's menus need it here)
+  fmtBold: 'Fetstil (Ctrl+B)', fmtItalic: 'Kursiv (Ctrl+I)', fmtStrike: 'Genomstruken', fmtLink: 'Länk', fmtTask: 'Checklista', fmtUl: 'Punktlista', fmtQuote: 'Citat',
+  fmtHeading: 'Rubrik (klicka igen för en mindre rubrik)', noteAria: 'Anteckningens text',
+  notePh2: 'Skriv vad du vill. Skriv / för rubriker, listor, tabeller, bilder med mera.', slashHint: 'Skriv / för fler',
+  fmtBlock: 'Textstil: rubrik eller vanlig text', blkText: 'Text', blkH: n => 'Rubrik ' + n, blkCode: 'Kod',
+  fmtCodeKey: 'Kod i texten (Ctrl+E)', fmtLinkKey: 'Länk (Ctrl+K)', fmtCodeBlock: 'Kodblock',
+  slText: 'Text', slH1: 'Rubrik 1', slH2: 'Rubrik 2', slH3: 'Rubrik 3', slCode: 'Kodblock', flowName: 'Diagram',
+  imgResize: 'Dra för att ändra storleken', tblRowAbove: 'Rad ovanför', tblRowBelow: 'Rad nedanför', tblColLeft: 'Kolumn till vänster', tblColRight: 'Kolumn till höger',
+  tblDelRow: 'Ta bort raden', tblDelCol: 'Ta bort kolumnen', tblDelete: 'Ta bort tabellen',
 });
-// A click in the thin margin above or below the open part's text would land on the hidden line next to it and
-// open the neighbouring part; put the cursor at the start or end of this part instead.
-noteText.addEventListener('mousedown', e => {
-  if (!liveOpen() || e.button !== 0 || live.all) return;
-  const r = liveEd.getBoundingClientRect(), pad = 8, rows = noteText.value.split('\n');
-  let p = null;
-  if (e.clientY < r.top + pad) p = lineStart(rows, live.a);
-  else if (e.clientY > r.bottom - pad) p = Math.min(lineStart(rows, live.b) - 1, noteText.value.length);
-  if (p == null) return;
-  e.preventDefault();
-  setSel(p); noteText.focus({ preventScroll: true });
-});
-document.addEventListener('selectionchange', () => { if (document.activeElement === noteText) liveSync(); });
-noteText.addEventListener('selectionchange', liveSync);
-noteText.addEventListener('keyup', liveSync);
-// Open the part at text position pos and put the cursor there.
-function liveFocus(pos) {
-  setSel(pos);
-  if (!live) live = { a: 0, b: 0 };
-  paintPreview();
-  noteText.focus({ preventScroll: true });
-  queueCaretCheck();
+var NE = null, noteDirty = false, noteSyncTimer = null;
+function noteSync() {
+  clearTimeout(noteSyncTimer); noteSyncTimer = null;
+  if (!noteDirty || !NE) return;
+  noteDirty = false;
+  if (!curNote || noteReadOnly()) return;
+  const text = NE.getText();
+  if (text !== curNote.text) { curNote.text = text; curNote.modified = Date.now(); }
 }
-// Make sure the editor is open (at the cursor, keeping any selection), e.g. before a toolbar button changes the text.
-function liveEnsure() {
-  if (!liveOpen()) { if (!live) live = { a: 0, b: 0 }; paintPreview(); }
-  noteText.focus({ preventScroll: true });
+function noteChanged() {
+  if (noteReadOnly()) { NE.setText(curNote.text, { keep: true }); return; }
+  if (!curNote) { curNote = { id: uid(), text: '', created: Date.now(), modified: Date.now(), pinned: false }; S.notes.unshift(curNote); }
+  snapshotNote(curNote);                 // keeps the version from before this editing session
+  noteDirty = true; curNote.modified = Date.now();
+  if (!popEl.hidden && popEl.dataset.soft) closePop();
+  $('noteStatus').textContent = t('saving');
+  clearTimeout(noteSyncTimer); noteSyncTimer = setTimeout(noteSync, 120);
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { noteTimer = null; save(); $('noteStatus').textContent = t('savedAt', fmtTime(new Date())); renderNotes(); }, 250);
 }
-// Show the part at pos without moving the keyboard (find uses this while you type in the find box).
-function liveShow(pos) {
-  setSel(pos);
-  const L = lineAt(pos);
-  if (liveOpen() && L >= live.a && L < live.b) return;
-  if (!live) live = { a: 0, b: 0 };
-  paintPreview();
+// The toolbar shows what the cursor is in (bold, a heading, a list), once per frame.
+let noteToolsQueued = false;
+function noteToolsState() {
+  if (noteToolsQueued) return; noteToolsQueued = true;
+  requestAnimationFrame(() => {
+    noteToolsQueued = false; if (!NE) return;
+    const marks = { bold: 'strong', italic: 'em', strike: 'strike', code: 'code' }, blk = NE.blockKind();
+    for (const k in marks) { const b = $('noteTools').querySelector(`[data-fmt="${k}"]`); if (b) b.setAttribute('aria-pressed', String(NE.active(marks[k]))); }
+    for (const k of ['ul', 'ol', 'task', 'quote']) { const b = $('noteTools').querySelector(`[data-fmt="${k}"]`); if (b) b.setAttribute('aria-pressed', String(blk.list === k || (k === 'quote' && blk.quote))); }
+    $('noteBlockLbl').textContent = blk.heading ? t('blkH', blk.heading) : blk.code ? t('blkCode') : t('blkText');
+    updateSugBar();
+  });
 }
-function liveClose() { if (!live || !noteText.value.trim()) return; live = null; paintPreview(); }
-// Leaving the note (clicking elsewhere on the page) shows all of it formatted; the toolbar, find and dialogs don't count.
-noteText.addEventListener('blur', () => setTimeout(() => {
-  const a = document.activeElement;
-  if (!live || a === noteText) return;
-  if (liveDown) return;                 // pressed on the note: wait and see whether it's a click or a selection
-  if (a && a !== document.body && (a.closest('#view-notes, .scrim') || popEl.contains(a))) return;
-  liveClose();
-}, 0));
-noteText.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && popEl.hidden && $('findBar').hidden && noteText.value.trim()) { e.preventDefault(); noteText.blur(); liveClose(); }
-});
-// Clicking a formatted part opens it, with the cursor where you clicked. Dragging selects text as usual instead, so
-// any piece of the note can be marked and copied. Checkboxes, buttons, code suggestions and #tags keep their own
-// clicks, and Ctrl+click opens a link.
-let liveDown = null;        // where the mouse went down on the formatted note, until it comes up again
-$('notePreview').addEventListener('mousedown', e => {
-  if (e.button !== 0 || e.detail > 1 || liveEd.contains(e.target)) return;
-  if (e.target.closest('input, button, select, label, .sug, [data-ntag-click]')) return;
-  if (e.target.closest('a[href]') && (e.ctrlKey || e.metaKey)) return;
-  liveDown = { x: e.clientX, y: e.clientY };
-});
-addEventListener('mouseup', e => {
-  const d = liveDown; liveDown = null;
-  if (!d || e.button !== 0) return;
-  // Dragged (or Shift+click to extend a selection): text was selected, leave it for copying. A click that didn't
-  // move opens the part, even on text that is still selected from before (the browser clears that a moment later).
-  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || e.shiftKey) return;
-  liveOpenAt(e);
-}, true);
-// A selection that runs across the open part: copy that part's text too, as it is written.
-document.addEventListener('copy', e => {
-  if (!liveOpen() || document.activeElement === noteText) return;
-  const sel = getSelection(); if (!sel.rangeCount || sel.isCollapsed) return;
-  const r = sel.getRangeAt(0);
-  if (!r.intersectsNode(liveEd) || (liveEd.contains(r.startContainer) && liveEd.contains(r.endContainer))) return;
-  // the text of a piece of the formatted note as the browser would copy it: line breaks between parts, no buttons
-  const part = (from, to) => {
-    const x = document.createRange(); x.setStart(...from); x.setEnd(...to);
-    const box = document.createElement('div'); box.className = 'md'; box.style.cssText = 'position:fixed;left:-9999px;top:0;width:600px';
-    box.append(x.cloneContents()); box.querySelectorAll('button, .code-bar').forEach(b => b.remove());
-    document.body.append(box); const text = box.innerText; box.remove();
-    return text;
-  };
-  const before = liveEd.contains(r.startContainer) || liveEd === r.startContainer ? '' : part([r.startContainer, r.startOffset], [liveEd.parentNode, [...liveEd.parentNode.childNodes].indexOf(liveEd)]);
-  const after = liveEd.contains(r.endContainer) || liveEd === r.endContainer ? '' : part([liveEd.parentNode, [...liveEd.parentNode.childNodes].indexOf(liveEd) + 1], [r.endContainer, r.endOffset]);
-  const own = noteText.value.split('\n').slice(live.a, live.b).join('\n').trim();
-  e.clipboardData.setData('text/plain', [before.trimEnd(), own, after.trimStart()].filter(Boolean).join('\n\n'));
-  e.preventDefault();
-});
-$('notePreview').addEventListener('click', e => { const a = e.target.closest('a[href]'); if (a && !liveEd.contains(a) && !(e.ctrlKey || e.metaKey)) e.preventDefault(); }, true);
-function liveOpenAt(e) {
-  const box = $('notePreview'), rows = noteText.value.split('\n');
-  const srcOf = el => {
-    const start = +el.dataset.sl, k = liveUnits.findIndex(u => u.start === start);
-    return { start, src: rows.slice(start, k >= 0 && k + 1 < liveUnits.length ? liveUnits[k + 1].start : rows.length).join('\n') };
-  };
-  const hit = e.target.closest('[data-sl]');
-  let pos = 0;
-  if (hit && box.contains(hit)) { const u = srcOf(hit); pos = lineStart(rows, u.start) + visToSrc(u.src, visibleTextBefore(hit, e)); }
-  else {
-    // between or below the parts: the end of the part above the click (or the very start)
-    let above = null;
-    for (const el of box.querySelectorAll('[data-sl]')) if (!liveEd.contains(el) && el.getBoundingClientRect().top <= e.clientY) above = el;
-    if (above) { const u = srcOf(above); pos = lineStart(rows, u.start) + visToSrc(u.src, null); }
-  }
-  liveFocus(Math.min(pos, noteText.value.length));
+function noteSlashItems(ed) {
+  const C = ed.cmds, run = k => () => applyFmt(k);
+  const it = (icon, key, keys, fn, block = true) => ({ icon, label: t(key), keys: keys + ' ' + T.en[key] + ' ' + T.sv[key], run: fn, block });
+  return [
+    it('¶', 'slText', 'text paragraph stycke', () => C.paragraph()),
+    it('H1', 'slH1', 'heading rubrik h1', () => C.heading(1)),
+    it('H2', 'slH2', 'heading rubrik h2', () => C.heading(2)),
+    it('H3', 'slH3', 'heading rubrik h3', () => C.heading(3)),
+    it('•', 'fmtUl', 'list bullet punkt', run('ul'), false),
+    it('1.', 'fmtOl', 'list numbered ordered numrerad', run('ol'), false),
+    it('☑', 'fmtTask', 'todo task check checklista att göra', run('task'), false),
+    it('▦', 'fmtTable', 'table tabell grid', run('table')),
+    it('🖼', 'fmtPicture', 'image picture photo bild foto', run('picture'), false),
+    it('</>', 'slCode', 'code block kod', () => C.codeBlock(S.settings.lastCodeLang || '')),
+    it('⇢', 'fmtFlow', 'diagram flow chart flöde', run('flow')),
+    it('❝', 'fmtQuote', 'quote citat', run('quote')),
+    it('―', 'fmtHr', 'divider line hr avdelare linje', run('hr')),
+    it('📅', 'fmtDate', 'date today datum idag', run('date'), false),
+    it('🔗', 'fmtLink', 'link url länk', run('link'), false),
+    it('⏰', 'fmtRemindShort', 'remind reminder påminn påminnelse', run('remind'), false),
+  ];
 }
-// The formatted text in front of the click point, leaving out buttons and code-block headers.
-function visibleTextBefore(el, e) {
-  let node = null, off = 0;
-  if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(e.clientX, e.clientY); if (r) { node = r.startContainer; off = r.startOffset; } }
-  else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(e.clientX, e.clientY); if (p) { node = p.offsetNode; off = p.offset; } }
-  if (!node || !el.contains(node)) return null;
-  if (node.nodeType !== 3) { const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); return r.toString(); }
-  let out = '';
-  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('button, .code-bar') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
-  while (w.nextNode()) { const n = w.currentNode; if (n === node) return out + n.data.slice(0, off); out += n.data; }
-  return out;
+function noteEditorInit() {
+  if (NE || typeof PingNotes === 'undefined') return;
+  NE = PingNotes.createNoteEditor($('noteEditor'), {
+    text: curNote ? curNote.text : '', t, placeholder: () => t('notePh2'),
+    hl: Hl, flowHtml: code => flowHtml(code, 0),
+    imageSrc: src => (String(src).startsWith('ping-img:') ? imgCache.get(src.slice(9)) || null : src),
+    readOnlyNow: () => noteReadOnly(), readOnly: () => toast(t('noteReadOnlyToast')),
+    onChange: noteChanged, onSelection: noteToolsState,
+    pickLang: (anchor, cur, set) => openPop(anchor, [['', t('autoDetect')], ['flow', t('flowName')], ...Hl.list().map(l => [l.id, l.name])].map(([id, name]) => [(id === cur ? '● ' : '') + name, () => { set(id); if (id && id !== 'flow') S.settings.lastCodeLang = id; }])),
+    copy: copyText,
+    remindItem: text => remindFromText(text, true),
+    link: openLinkDlg,
+    escape: () => NE.blur(),
+    tagClick: tg => { noteTagFilter = tg; renderNotes(); },
+    sugClick: (el, key) => sugClickMenu(el, key),
+    scanSugs: text => Sug.scan(text, codeVocab(), false),
+    pastedFiles: dt => imageFiles(dt && (dt.items && dt.items.length ? dt.items : dt.files)),
+    onFiles: files => addImages(files),
+    scrollToSelection: () => { keepCaretVisible(); return true; },
+    reveal: el => { const r = el.getBoundingClientRect(); if (r.top < headH() + 20 || r.bottom > innerHeight - 40) scrollBy(0, r.top - innerHeight / 3); },
+    topInset: () => (currentTab() === 'notes' ? headH() : 0),
+    slashItems: noteSlashItems,
+  });
+  NE.view.dom.id = 'noteText';
+  NE.view.dom.classList.toggle('mono', !!(S.settings && S.settings.mono));
 }
-// Where that text ends in the Markdown: follow its letters through the source, skipping the Markdown signs
-// (**, `, [](), | and so on) that aren't shown. null means "the end of the part".
-function visToSrc(src, vis) {
-  if (vis == null) return src.replace(/\s+$/, '').length;
-  let p = 0;
-  for (let i = 0; i < vis.length; i++) {
-    const c = vis[i];
-    if (/\s/.test(c)) continue;                                    // spaces and line breaks differ between the two
-    const k = src.indexOf(c, p);
-    if (k < 0) continue;
-    if (k - p > 12 && i + 1 < vis.length && !/\s/.test(vis[i + 1]) && src[k + 1] !== vis[i + 1]) continue;   // a far jump must be a real match
-    p = k + 1;
-  }
-  if (/\s$/.test(vis) && src[p] === ' ') p++;
-  return p;
-}
-$('notePreview').addEventListener('click', e => {
-  const cb = e.target.closest('input[type=checkbox][data-line]');
-  if (cb && curNote) {
-    const lines = curNote.text.replace(/\r\n/g, '\n').split('\n'), i = +cb.dataset.line;
-    lines[i] = lines[i].replace(/\[([ xX])\]/, (_, c) => c === ' ' ? '[x]' : '[ ]');
-    setNoteText(lines.join('\n'));
-    return;
-  }
-  const sgEl = e.target.closest('.sug');
-  if (sgEl) { previewSugMenu(sgEl); return; }
-  const rl = e.target.closest('[data-remind-line]');
-  if (rl) { remindFromLine(+rl.dataset.remindLine); return; }
-  const tg = e.target.closest('[data-ntag-click]');
-  if (tg) { noteTagFilter = tg.dataset.ntagClick; renderNotes(); return; }
-  const cp = e.target.closest('[data-copy]');
-  if (cp) { copyText([...cp.closest('.code').querySelectorAll('.ln')].map(l => l.textContent).join('\n')); return; }
-  const wr = e.target.closest('[data-wrap]');
-  if (wr) { wr.setAttribute('aria-pressed', String(wr.closest('.code').classList.toggle('wrap'))); return; }
-  const more = e.target.closest('[data-more]');
-  if (more) { const c = more.closest('.code').classList.toggle('collapsed'); more.textContent = c ? t('showAllLines', +more.dataset.n) : t('showLess'); return; }
-  const lp = e.target.closest('[data-lang-pick]');
-  if (lp && curNote) {
-    const fl = +lp.closest('.code').dataset.fence;
-    openPop(lp, [['', t('autoDetect')], ...Hl.list().map(l => [l.id, l.name])].map(([id, name]) => [name, () => setFenceLang(fl, id)]));
-  }
-});
-// Change the language written on a code block's opening ``` line.
-function setFenceLang(line, id) {
-  const lines = curNote.text.replace(/\r\n/g, '\n').split('\n');
-  if (!/^\s*```/.test(lines[line] || '')) return;
-  lines[line] = lines[line].replace(/```\s*[\w+#.-]*/, '```' + id);
-  setNoteText(lines.join('\n'));
-}
-// Put new text in the editor without moving its cursor. Replacing a textarea's whole text moves its cursor (Edge
-// even resets it to the start a moment later when the editor isn't focused), and the open part of the note follows
-// the cursor, so it would jump away from where you were. So only the characters that differ are replaced, which
-// keeps the cursor where it is (for a ticked box that is one letter).
-function keepCaret(text) {
-  const old = noteText.value;
-  if (old === text) return;
-  const max = Math.min(old.length, text.length);
-  let s = 0; while (s < max && old.charCodeAt(s) === text.charCodeAt(s)) s++;
-  let e = 0; while (e < max - s && old.charCodeAt(old.length - 1 - e) === text.charCodeAt(text.length - 1 - e)) e++;
-  noteText.setRangeText(text.slice(s, text.length - e), s, old.length - e, 'preserve');
-  const end = old.length - e, d = text.length - old.length, move = p => p <= s ? p : p >= end ? p + d : Math.min(p, text.length - e);
-  liveSel = liveSel.map(move);              // Pinglapp's own copy of the cursor moves along the same way
-  noteOverlay.schedule();
-}
-// Change the open note from outside the editor (ticking a box, picking a code language) and save it.
+// Change the open note from outside the editor (a reminder ticking its box, a sync) and save it.
 function setNoteText(text) {
   if (noteReadOnly()) { toast(t('noteReadOnlyToast')); return; }
-  keepCaret(text);
+  if (NE) NE.setText(text, { keep: true });
   curNote.text = text; curNote.modified = Date.now(); save();
-  paintPreview(); renderNotes();
+  renderNotes();
 }
 function loadNote(n) {
   flushNote();
   curNote = n || null;
-  noteText.value = curNote ? curNote.text : '';
-  liveSel = [noteText.value.length, noteText.value.length];
+  if (NE) NE.setText(curNote ? curNote.text : '');      // a new undo history for each note
   updateNoteStatus();
-  live = null; paintPreview();          // a note opens fully formatted (an empty one opens for writing)
+  if (!$('findBar').hidden) renderFind();
+  noteToolsState();
   renderNotes();
 }
 function updateNoteStatus() {
@@ -5490,11 +5325,12 @@ function updateNoteStatus() {
     s += ' · ' + (others.length ? t('noteSharedWith', others.join(', ')) : t('noteSharedNobody')) + (noteReadOnly() ? ' · ' + t('noteReadOnly') : '');
   }
   $('noteStatus').textContent = s;
-  noteText.readOnly = noteReadOnly();
+  if (NE) NE.view.setProps({});           // read only or not
 }
 // A shared note you may only read: typing, ticking boxes and adding pictures are switched off.
 const noteReadOnly = () => !!(curNote && curNote.shared && curNote.shared.role === 'read');
 function flushNote() {
+  noteSync();
   if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; save(); }
   // A note left empty is tidied away. One that had text goes to the trash with its last text, so it can be got back.
   if (curNote && !curNote.shared && !curNote.text.trim()) {      // a shared note stays, even empty: it's everyone's
@@ -5504,52 +5340,9 @@ function flushNote() {
     curNote = null; save();
   }
 }
-noteText.addEventListener('input', () => {
-  if (noteReadOnly()) { noteText.value = curNote.text; return; }
-  if (!curNote) { curNote = { id: uid(), text: '', created: Date.now(), modified: Date.now(), pinned: false }; S.notes.unshift(curNote); }
-  snapshotNote(curNote);                 // keeps the version from before this editing session
-  curNote.text = noteText.value; curNote.modified = Date.now();
-  liveOnInput();
-  $('noteStatus').textContent = t('saving');
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => { noteTimer = null; save(); $('noteStatus').textContent = t('savedAt', fmtTime(new Date())); renderNotes(); }, 250);
-});
-// ---------------------------------------------------------------- code in notes: colours while typing
 const FENCE_OPEN = /^\s*```\s*([\w+#.-]*)(?:\s+[^`]*)?$/, FENCE_CLOSE = /^\s*```\s*$/;
-// The note's text as coloured HTML: code blocks coloured by language, ``` lines and headings tinted, the rest plain.
-// One line of ordinary note text for the editor layer: heading tint, picture lines, #tags and code suggestions.
-function proseHl(line, sugs) {
-  if (/^#{1,6}\s/.test(line)) return `<span class="md-h">${esc(line)}</span>`;
-  const marks = [];
-  for (const m of line.matchAll(/!\[[^\]]*\]\(ping-img:[\w-]+\)/g)) marks.push([m.index, m.index + m[0].length, 'class="md-img"']);
-  for (const m of line.matchAll(/(^|\s)(#[\p{L}_][\p{L}\p{N}_\-/]*)/gu)) { const a = m.index + m[1].length; marks.push([a, a + m[2].length, 'class="md-tag"']); }
-  for (const sg of sugs || []) marks.push([sg.from, sg.to, `class="sug sug-${sg.kind}" data-s="${sg.i}"`]);
-  marks.sort((x, y) => x[0] - y[0]);
-  let html = '', last = 0;
-  for (const [a, b, attr] of marks) { if (a < last) continue; html += esc(line.slice(last, a)) + `<span ${attr}>${esc(line.slice(a, b))}</span>`; last = b; }
-  return html + esc(line.slice(last));
-}
-function noteHlHtml(text) {
-  const lines = text.split('\n'), out = [], byLine = new Map();
-  refreshSugs(text).forEach(sg => { if (!byLine.has(sg.line)) byLine.set(sg.line, []); byLine.get(sg.line).push(sg); });
-  let k = 0;
-  while (k < lines.length) {
-    const m = lines[k].match(FENCE_OPEN);
-    if (!m) { out.push(proseHl(lines[k], byLine.get(k))); k++; continue; }
-    let html = `<span class="tk-meta">${esc(lines[k])}</span>`;
-    const body = []; k++;
-    while (k < lines.length && !FENCE_CLOSE.test(lines[k])) body.push(lines[k++]);
-    if (body.length) {
-      const code = body.join('\n'), id = Hl.resolve(m[1]) || (m[1] ? null : Hl.detect(code));
-      html += '\n' + (id ? Hl.html(code, id) : esc(code));
-    }
-    if (k < lines.length) { html += '\n' + `<span class="tk-meta">${esc(lines[k])}</span>`; k++; }
-    out.push(html);
-  }
-  return out.join('\n');
-}
-// Keeps a coloured <pre> under a transparent textarea in step: repaints whenever the text changes, however it changes,
-// and grows the textarea with its content so the two never scroll apart.
+// Keeps a coloured <pre> under a transparent textarea in step (the "Insert code" dialog): repaints whenever the text
+// changes, however it changes, and grows the textarea with its content so the two never scroll apart.
 function overlay(ta, pre, render, after) {
   let queued = false;
   const fit = () => { const y = scrollY; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; if (scrollY !== y) scrollTo(scrollX, y); };
@@ -5561,7 +5354,6 @@ function overlay(ta, pre, render, after) {
   addEventListener('resize', schedule);
   return { paint, schedule, fit };
 }
-const noteOverlay = overlay(noteText, $('noteHl'), noteHlHtml, () => { renderFind(); updateSugBar(); liveFit(); });
 
 // ---------------------------------------------------------------- code in notes: typing helpers
 // Is the cursor inside a ``` block? Then which language (written on the fence, or guessed from the block).
@@ -5648,13 +5440,11 @@ function attachCodeKeys(ta, ctxAt) {
     if (e.key === 'Backspace' && s === en && s > 0 && PAIRS[v[s - 1]] && PAIRS[v[s - 1]] === v[s]) { e.preventDefault(); edInsert(ta, '', s - 1, s + 1); }
   });
 }
-attachCodeKeys(noteText, fenceAt);
 
 // ---------------------------------------------------------------- code in notes: the "Infoga kod" dialog
 const codeLangOf = v => { const c = $('codeLang').value; return c === 'text' ? null : (c || Hl.detect(v)); };
 const codeOverlay = overlay($('codeText'), $('codeHl'), v => { const id = codeLangOf(v); return id ? Hl.html(v, id) : esc(v); });
 attachCodeKeys($('codeText'), v => ({ lang: codeLangOf(v) }));
-let codeSel = null;
 function fillCodeLangs() {
   const sel = $('codeLang'), cur = sel.value;
   sel.innerHTML = `<option value="">${esc(t('autoDetect'))}</option>` + Hl.list().map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('') + `<option value="text">${esc(t('plainText'))}</option>`;
@@ -5668,16 +5458,15 @@ function updateCodeGuess() {
 }
 function openCodeDlg() {
   if (currentTab() !== 'notes') showTab('notes');
-  liveEnsure();
-  codeSel = [noteText.selectionStart, noteText.selectionEnd];
+  if (!NE || noteReadOnly()) return;
   fillCodeLangs();
   $('codeLang').value = S.settings.lastCodeLang || '';
-  $('codeText').value = noteText.value.slice(codeSel[0], codeSel[1]);   // selected text becomes the code
+  $('codeText').value = NE.selectedText();   // selected text becomes the code
   $('codeDlg').hidden = false;
   codeOverlay.paint(); updateCodeGuess();
   setTimeout(() => $('codeText').focus(), 0);
 }
-function closeCodeDlg() { $('codeDlg').hidden = true; noteText.focus(); }
+function closeCodeDlg() { $('codeDlg').hidden = true; if (NE) NE.view.focus(); }
 $('codeLang').addEventListener('change', () => { S.settings.lastCodeLang = $('codeLang').value; codeOverlay.schedule(); updateCodeGuess(); });
 $('codeText').addEventListener('input', updateCodeGuess);
 $('codeText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('codeForm').requestSubmit(); } });
@@ -5688,11 +5477,7 @@ $('codeForm').addEventListener('submit', e => {
   if (!code.trim()) { $('codeText').focus(); toast(t('codeEmpty')); return; }
   const lang = codeLangOf(code) || '';
   closeCodeDlg();
-  const v = noteText.value, [a, b] = codeSel || [v.length, v.length];
-  const before = a > 0 && v[a - 1] !== '\n' ? '\n' : '', after = b < v.length && v[b] !== '\n' ? '\n' : '';
-  const block = before + '```' + lang + '\n' + code + '\n```' + after;
-  edInsert(noteText, block, a, b);
-  noteText.setSelectionRange(a + block.length, a + block.length);
+  NE.cmds.codeBlock(lang, code);
 });
 $('noteList').addEventListener('click', e => {
   const li = e.target.closest('li[data-id]'); if (!li) return;
@@ -5712,11 +5497,11 @@ function newNote(text) {
     curNote = { id: uid(), text, created: Date.now(), modified: Date.now(), pinned: false };
     S.notes.unshift(curNote); save(); loadNote(curNote);
   } else {
-    curNote = null; noteText.value = '';
+    curNote = null; if (NE) NE.setText('');
     $('noteStatus').textContent = t('newNoteStatus');
     renderNotes();
   }
-  liveFocus(noteText.value.length);   // start writing at the end
+  if (NE) NE.focus('end');   // start writing at the end
 }
 function dailyLog() {
   const today = isoDate(new Date());
@@ -5820,8 +5605,8 @@ function restoreHistory() {
   if (noteReadOnly()) { toast(t('noteReadOnlyToast')); return; }
   const h = noteHist(curNote).slice().reverse()[histSel]; if (!h) return;
   snapshotNote(curNote, true);           // the version being replaced stays in the history
-  curNote.text = h.text; curNote.modified = Date.now(); noteText.value = h.text;
-  save(); renderNotes(); updateNoteStatus(); paintPreview();
+  curNote.text = h.text; curNote.modified = Date.now(); if (NE) NE.setText(h.text);
+  save(); renderNotes(); updateNoteStatus();
   $('histDlg').hidden = true; toast(t('histRestored'));
 }
 
@@ -5849,105 +5634,58 @@ function saveAsTemplate() {
 }
 
 // ---------------------------------------------------------------- notes: formatting toolbar
-function wrapSel(ta, mk, placeholder) {
-  const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, sel = v.slice(s, e);
-  // Several lines: formatting only works within a line, so each line gets its own marks (after any list or heading sign).
-  if (sel.includes('\n')) {
-    const out = sel.split('\n').map(l => {
-      const pre = (l.match(LINE_MARK) || l.match(/^\s*/))[0], body = l.slice(pre.length), text = body.replace(/\s+$/, '');
-      return text ? pre + mk + text + mk + body.slice(text.length) : l;
-    }).join('\n');
-    edInsert(ta, out, s, e); ta.setSelectionRange(s, s + out.length); return;
-  }
-  // "*" next to "**" is bold, not italic: **bold** selected + Italic adds italic instead of turning bold into italic
-  const wrapped = sel.length > 2 * mk.length && sel.startsWith(mk) && sel.endsWith(mk)
-    && (mk !== '*' || !/^\*\*[^*]|[^*]\*\*$/.test(sel));
-  if (wrapped) {       // already wrapped: unwrap
-    const inner = sel.slice(mk.length, -mk.length); edInsert(ta, inner, s, e); ta.setSelectionRange(s, s + inner.length); return;
-  }
-  if (v.slice(s - mk.length, s) === mk && v.slice(e, e + mk.length) === mk && (mk !== '*' || (v[s - 2] !== '*' && v[e + 1] !== '*'))) {
-    edInsert(ta, sel, s - mk.length, e + mk.length); ta.setSelectionRange(s - mk.length, e - mk.length); return;
-  }
-  const inner = sel || placeholder;
-  edInsert(ta, mk + inner + mk, s, e);
-  ta.setSelectionRange(s + mk.length, s + mk.length + inner.length);
-}
-const LINE_MARK = /^(\s*)(?:#{1,6}\s|[-*+]\s\[[ xX]\]\s|[-*+]\s|\d+[.)]\s|>\s?)/;
-const LINE_KIND = { ul: /^\s*[-*+]\s(?!\[[ xX]\]\s)/, ol: /^\s*\d+[.)]\s/, task: /^\s*[-*+]\s\[[ xX]\]\s/, quote: /^\s*>/ };
-function prefixLines(ta, kind) {
-  const v = ta.value, s = ta.selectionStart, [ls, le] = lineRange(v, s, ta.selectionEnd), lines = v.slice(ls, le).split('\n');
-  const filled = lines.filter(l => l.trim());
-  const all = kind !== 'heading' && filled.length > 0 && filled.every(l => LINE_KIND[kind].test(l));
-  let n = 0;
-  const out = lines.map(l => {
-    if (!l.trim() && lines.length > 1) return l;
-    if (kind === 'heading') { const m = l.match(/^(#{1,6})\s/); return m ? (m[1].length >= 3 ? l.slice(m[0].length) : '#' + l) : '## ' + l.replace(LINE_MARK, '$1').trimStart(); }
-    const ind = l.match(/^\s*/)[0], body = l.replace(LINE_MARK, '$1').slice(ind.length);
-    if (all) return ind + body;
-    return ind + ({ ul: '- ', ol: (++n) + '. ', task: '- [ ] ', quote: '> ' })[kind] + body;
-  }).join('\n');
-  edInsert(ta, out, ls, le);
-  if (lines.length === 1) ta.setSelectionRange(ls + out.length, ls + out.length); else ta.setSelectionRange(ls, ls + out.length);
-}
-// Put a block on its own lines at the cursor (blank line before it when it follows text).
-function insertBlock(ta, block, selectText) {
-  const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
-  const pre = s === 0 || v.slice(Math.max(0, s - 2), s) === '\n\n' ? '' : v[s - 1] === '\n' ? '\n' : '\n\n';
-  const post = e >= v.length ? '\n' : v[e] === '\n' ? '\n' : '\n\n';
-  edInsert(ta, pre + block + post, s, e);
-  const at = s + pre.length, k = selectText ? block.indexOf(selectText) : -1;
-  if (k >= 0) ta.setSelectionRange(at + k, at + k + selectText.length); else ta.setSelectionRange(at + block.length + post.length, at + block.length + post.length);
-}
-const tableTpl = () => { const c = t('col'); return `| ${c} 1 | ${c} 2 | ${c} 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |`; };
 function applyFmt(kind) {
-  liveEnsure();
-  const ta = noteText;
+  if (!NE) return;
+  if (noteReadOnly()) { toast(t('noteReadOnlyToast')); return; }
+  const C = NE.cmds;
   switch (kind) {
-    case 'bold': return wrapSel(ta, '**', t('phBold'));
-    case 'italic': return wrapSel(ta, '*', t('phItalic'));
-    case 'strike': return wrapSel(ta, '~~', t('phStrike'));
-    case 'code': return wrapSel(ta, '`', t('phCode'));
-    case 'heading': case 'ul': case 'ol': case 'task': case 'quote': return prefixLines(ta, kind);
+    case 'bold': return C.bold();
+    case 'italic': return C.italic();
+    case 'strike': return C.strike();
+    case 'code': return C.code();
+    case 'heading': return C.heading();
+    case 'h1': case 'h2': case 'h3': return C.heading(+kind[1]);
+    case 'p': return C.paragraph();
+    case 'ul': case 'ol': case 'task': case 'quote': return C[kind]();
     case 'link': return openLinkDlg();
-    case 'table': return insertBlock(ta, tableTpl(), t('col') + ' 1');
-    case 'hr': return insertBlock(ta, '---');
+    case 'table': return C.table();
+    case 'hr': return C.hr();
+    case 'codeblock': return openCodeDlg();
     case 'flow': { const l = t('flowLayer'), b = t('flowBox'), d = t('flowDetail');
-      const nl = String.fromCharCode(10);
-      return insertBlock(ta, ['```flow', '# ' + l + ' 1', b + ' A | ' + d, b + ' B | ' + d, '↓', '# ' + l + ' 2', b + ' C | ' + d, '```'].join(nl), b + ' A'); }
+      return C.flow(['# ' + l + ' 1', b + ' A | ' + d, b + ' B | ' + d, '↓', '# ' + l + ' 2', b + ' C | ' + d].join('\n')); }
     case 'picture': return pickPictures();
     case 'date': { const n = new Date(), z = x => String(x).padStart(2, '0');
-      return edInsert(ta, `${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`); }
+      return NE.insertText(`${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`); }
     case 'remind': return remindFromLine();
   }
 }
 $('noteTools').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });   // keep the editor's selection
 $('noteTools').addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (b) applyFmt(b.dataset.fmt); });
-noteText.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-  const k = e.key.toLowerCase();
-  if (k === 'b') { e.preventDefault(); applyFmt('bold'); } else if (k === 'i') { e.preventDefault(); applyFmt('italic'); }
-});
+function noteBlockMenu(anchor) {
+  openPop(anchor, [['¶ ' + t('slText'), () => applyFmt('p')], ['H1 ' + t('slH1'), () => applyFmt('h1')], ['H2 ' + t('slH2'), () => applyFmt('h2')], ['H3 ' + t('slH3'), () => applyFmt('h3')],
+    ['</> ' + t('fmtCodeBlock'), () => applyFmt('codeblock')], ['❝ ' + t('fmtQuote'), () => applyFmt('quote')]], { noFocus: true });
+}
 // link dialog: plain fields instead of Markdown syntax
 let linkSel = null;
 function openLinkDlg() {
-  linkSel = [noteText.selectionStart, noteText.selectionEnd];
-  const sel = noteText.value.slice(linkSel[0], linkSel[1]).trim(), isUrl = /^https?:\/\/\S+$/i.test(sel);
-  $('linkText').value = isUrl ? '' : sel; $('linkUrl').value = isUrl ? sel : '';
+  if (!NE || noteReadOnly()) return;
+  const cur = NE.linkAt(), sel = cur.text.trim(), isUrl = /^https?:\/\/\S+$/i.test(sel);
+  linkSel = { text: isUrl ? '' : sel };
+  $('linkText').value = linkSel.text; $('linkUrl').value = cur.href || (isUrl ? sel : '');
   $('linkDlg').hidden = false;
   setTimeout(() => (sel && !isUrl ? $('linkUrl') : $('linkText')).focus(), 0);
 }
-function closeLinkDlg() { $('linkDlg').hidden = true; noteText.focus(); }
+function closeLinkDlg() { $('linkDlg').hidden = true; if (NE) NE.view.focus(); }
 $('linkDlg').addEventListener('mousedown', e => { if (e.target === $('linkDlg')) closeLinkDlg(); });
 $('linkForm').addEventListener('submit', e => {
   e.preventDefault();
   let url = $('linkUrl').value.trim();
   if (!url) { $('linkUrl').focus(); toast(t('linkNeedUrl')); return; }
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
-  const text = ($('linkText').value.trim() || url).replace(/[\[\]]/g, '');
+  const text = $('linkText').value.trim().replace(/[[\]]/g, '');
   closeLinkDlg();
-  const md = `[${text}](${url.replace(/\s/g, '%20').replace(/\)/g, '%29')})`;
-  edInsert(noteText, md, linkSel[0], linkSel[1]);
-  noteText.setSelectionRange(linkSel[0] + md.length, linkSel[0] + md.length);
+  // the selected words keep their formatting and become the link; other words replace them
+  if (linkSel && linkSel.text && text === linkSel.text) NE.link(url); else NE.link(url, text || url);
 });
 
 // ---------------------------------------------------------------- notes ↔ reminders
@@ -5957,34 +5695,30 @@ function openNote(id) {
   if (!n) { toast(t('noteGone')); return; }
   closeEditor(); showTab('notes'); loadNote(n); notesScreen(true); try { window.focus(); } catch (e) { }
 }
-// A reminder from one line of the note (the cursor's line, or a checklist line clicked in the formatted note).
-// Times in the line are understood the same way as in quick add: "- [ ] Ring IT imorgon 10".
-function remindFromLine(lineIdx) {
-  const v = noteText.value;
-  let line;
-  if (lineIdx == null) {
-    const s = noteText.selectionStart, ls = v.lastIndexOf('\n', s - 1) + 1;
-    let le = v.indexOf('\n', s); if (le < 0) le = v.length;
-    line = v.slice(ls, le);
-  } else line = v.split('\n')[lineIdx] || '';
-  const task = line.match(/^\s*[-*+]\s\[[ xX]\]\s+(.*)$/);
-  const text = (task ? task[1] : line.replace(/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s?)/, '')).trim();
+// A reminder from one line of the note (the cursor's line, or a checklist line's ⏰). Times in the line are understood
+// the same way as in quick add: "Ring IT imorgon 10".
+function remindFromLine() { if (NE) { const l = NE.currentLine(); remindFromText(l.text, l.task); } }
+function remindFromText(raw, task) {
+  const text = String(raw || '').replace(/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s?)/, '').trim();
   if (!text) { toast(t('remindNoLine')); return; }
   flushNote();
   const p = QuickParser.parse(text);
   openEditor(newReminder({ title: p.title || text, due: p.when ? p.when.getTime() : defaultDue(), repeat: p.repeat, every: p.every, cron: p.cron,
-    tags: p.tags, priority: p.priority, dur: p.duration, noteId: curNote ? curNote.id : null, noteTask: task ? task[1].trim() : null }), true);
+    tags: p.tags, priority: p.priority, dur: p.duration, noteId: curNote ? curNote.id : null, noteTask: task ? text : null }), true);
 }
 // Marking such a reminder done ticks its checkbox in the note.
 function tickNoteTask(r) {
   if (!r.noteId || !r.noteTask) return;
   const n = S.notes.find(x => x.id === r.noteId); if (!n) return;
+  if (curNote === n) noteSync();
   const lines = n.text.replace(/\r\n/g, '\n').split('\n');     // text imported from Windows files may have CRLF line ends
-  const i = lines.findIndex(l => { const m = l.match(/^\s*[-*+]\s\[ \]\s+(.*)$/); return m && m[1].trim() === r.noteTask; });
+  // the line as written, or its words without the Markdown (reminders made in the editor keep the words)
+  const words = x => (typeof PingNotes !== 'undefined' ? PingNotes.parseMarkdown(x).textContent : x).trim();
+  const i = lines.findIndex(l => { const m = l.match(/^\s*[-*+]\s\[ \]\s+(.*)$/); return m && (m[1].trim() === r.noteTask || words(m[1]) === r.noteTask); });
   if (i < 0) return;
   lines[i] = lines[i].replace('[ ]', '[x]');
   n.text = lines.join('\n'); n.modified = Date.now();
-  if (curNote === n && document.activeElement !== noteText) { keepCaret(n.text); paintPreview(); }
+  if (curNote === n && NE) NE.setText(n.text, { keep: true });
 }
 
 // ---------------------------------------------------------------- notes: sharing
@@ -6048,49 +5782,31 @@ const fileSafe = x => x.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'n
 function downloadNote() { downloadFile(fileSafe(noteTitle(curNote)) + '.md', curNote.text, 'text/markdown'); toast(t('noteDownloaded')); }
 
 // ---------------------------------------------------------------- notes: find in the note (Ctrl+F)
-let findHits = [], findLens = [], findCur = 0;
 function renderFind() {
-  const layer = $('noteFind'), q = $('findBar').hidden ? '' : $('findInput').value, v = noteText.value;
-  findHits = []; findLens = [];
-  // Matched on the text itself, ignoring case: searching a lower-cased copy goes wrong after letters whose lower
-  // case is longer (İ), so every highlight after one would be shifted.
-  if (q) {
-    const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
-    let m; while ((m = re.exec(v)) && findHits.length < 5000) { findHits.push(m.index); findLens.push(m[0].length); }
-  }
-  if (findCur >= findHits.length) findCur = 0;
-  if (!findHits.length) layer.textContent = '';
-  else {
-    let html = '', last = 0;
-    findHits.forEach((p, k) => { html += esc(v.slice(last, p)) + `<mark${k === findCur ? ' class="cur"' : ''}>${esc(v.slice(p, p + findLens[k]))}</mark>`; last = p + findLens[k]; });
-    layer.innerHTML = html + esc(v.slice(last));
-  }
-  $('findCount').textContent = q ? (findHits.length ? t('findCount', findCur + 1, findHits.length) : t('findNone')) : '';
+  if (!NE) return;
+  NE.find($('findBar').hidden ? '' : $('findInput').value);
+  findCount();
 }
-function findStep(d) {
-  if (!findHits.length) return;
-  findCur = (findCur + d + findHits.length) % findHits.length;
-  liveShow(findHits[findCur]);          // open the part of the note that holds this match
-  renderFind();
-  const m = $('noteFind').querySelector('mark.cur');
-  if (m) { const r = m.getBoundingClientRect(); if (r.top < headH() + 20 || r.bottom > innerHeight - 40) scrollBy(0, r.top - innerHeight / 3); }
+function findCount() {
+  const q = $('findBar').hidden ? '' : $('findInput').value, f = NE ? NE.findInfo() : { n: 0, cur: 0 };
+  $('findCount').textContent = q ? (f.n ? t('findCount', f.cur + 1, f.n) : t('findNone')) : '';
 }
+function findStep(d) { if (!NE) return; const f = NE.findInfo(); if (!f.n) return; NE.findGo(f.cur + d); findCount(); }
 function openFind() {
   if (currentTab() !== 'notes') showTab('notes');
-  const [ss, se] = selNow(), sel = noteText.value.slice(ss, se), from = ss;
+  const sel = NE ? NE.selectedText() : '', from = NE ? NE.view.state.selection.from : 0;
   $('findBar').hidden = false;
   if (sel && !sel.includes('\n')) $('findInput').value = sel;
   $('findInput').focus(); $('findInput').select();
-  findCur = 0; renderFind();
-  const k = findHits.findIndex(p => p >= from); findCur = k < 0 ? 0 : k; findStep(0);
+  renderFind(); if (NE) NE.findGo(0, from); findCount();
 }
 function closeFind(select) {
   if ($('findBar').hidden) return;
-  const q = $('findInput').value, p = findHits[findCur], len = findLens[findCur];
-  $('findBar').hidden = true; renderFind();
-  if (select && p != null && q) { setSel(p, p + len); noteText.focus(); }
+  $('findBar').hidden = true;
+  if (select && NE && $('findInput').value && NE.findInfo().n) NE.findSelect();
+  renderFind();
 }
-$('findInput').addEventListener('input', () => { findCur = 0; renderFind(); findStep(0); });
+$('findInput').addEventListener('input', () => { renderFind(); if (NE) NE.findGo(0); findCount(); });
 $('findInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(true); }
@@ -6111,75 +5827,38 @@ function codeVocab() {
   }
   return v;
 }
-let noteSugs = [];
-function refreshSugs(text) {
-  noteSugs = curNote || text ? Sug.suggest(text, codeVocab()) : [];
-  noteSugs.forEach((sg, i) => { sg.i = i; });
-  return noteSugs;
-}
+const noteSugs = () => (NE && curNote ? NE.sugs() : []);
 function updateSugBar() {
-  const n = noteSugs.length;
+  const n = noteSugs().length;
   $('sugBar').hidden = !n;
   $('sugText').textContent = n ? t('sugCount', n) : '';
 }
-// Wrap the words in backticks, last first so earlier positions stay valid; keeps the cursor where it was.
+// Turn the words into code (`word`); the editor keeps the cursor where it was.
 function applyMarks(list) {
-  const v = noteText.value;
-  list = list.filter(sg => sg && v.slice(sg.start, sg.end) === sg.word);   // skip anything that changed meanwhile
-  if (!list.length) return;
-  let out = v;
-  [...list].sort((a, b) => b.start - a.start).forEach(sg => { out = out.slice(0, sg.start) + '`' + sg.word + '`' + out.slice(sg.end); });
-  const caret = noteText.selectionStart, shift = list.reduce((sum, sg) => sum + (sg.end <= caret ? 2 : sg.start < caret ? 1 : 0), 0);
-  const y = scrollY;
-  if (!liveOpen()) { noteText.value = out; noteText.dispatchEvent(new Event('input', { bubbles: true })); paintPreview(); }
-  else { edInsert(noteText, out, 0, v.length); noteText.setSelectionRange(caret + shift, caret + shift); }
-  if (scrollY !== y) scrollTo(scrollX, y);
+  if (!NE || !list.length) return;
+  if (noteReadOnly()) { toast(t('noteReadOnlyToast')); return; }
+  NE.markCode(list);
   toast(t('sugDone', list.length));
 }
-function markAllSugs() { if (!curNote) return; applyMarks(refreshSugs(noteText.value)); }
+function markAllSugs() { if (!curNote) return; applyMarks(noteSugs()); }
 function sugMenu(anchor, sg, one, soft) {
-  const same = noteSugs.filter(x => x.key === sg.key);
+  const same = noteSugs().filter(x => x.key === sg.key);
   const items = [[t('sugThis'), one]];
-  if (same.length > 1) items.push([t('sugAllWord', sg.word, same.length), () => applyMarks(noteSugs.filter(x => x.key === sg.key))]);
+  if (same.length > 1) items.push([t('sugAllWord', sg.word, same.length), () => applyMarks(noteSugs().filter(x => x.key === sg.key))]);
   openPop(anchor, items, { noFocus: soft });
 }
-function previewSugMenu(el) {
-  const key = el.dataset.key, shown = [...$('notePreview').querySelectorAll('.sug')].filter(x => x.dataset.key === key), k = shown.indexOf(el);
-  const same = noteSugs.filter(x => x.key === key);
+function sugClickMenu(el, key) {
+  const shown = [...$('noteEditor').querySelectorAll('.sug')].filter(x => x.dataset.key === key), k = shown.indexOf(el);
+  const same = noteSugs().filter(x => x.key === key);
   if (!same.length) return;
-  // the n-th underlined word on screen is the n-th in the text; if they ever disagree, mark them all
-  sugMenu(el, same[0], () => applyMarks(same.length === shown.length ? [same[k]] : same), false);
+  // the n-th underlined word on screen is the n-th in the note; if they ever disagree, mark them all
+  sugMenu(el, same[0], () => applyMarks(same.length === shown.length && same[k] ? [same[k]] : same), true);
 }
 function sugShowMenu(anchor) {
-  const groups = new Map();
-  noteSugs.forEach(sg => { const g = groups.get(sg.key) || { word: sg.word, kind: sg.kind, n: 0 }; g.n++; if (sg.kind === 'known') g.kind = 'known'; groups.set(sg.key, g); });
-  openPop(anchor, [...groups].map(([key, g]) => [`${g.word} (${g.n}) · ${t(g.kind === 'known' ? 'sugKnown' : 'sugGuess')}`, () => applyMarks(noteSugs.filter(x => x.key === key))]));
+  const groups = new Map(), all = noteSugs();
+  all.forEach(sg => { const g = groups.get(sg.key) || { word: sg.word, kind: sg.kind, n: 0 }; g.n++; if (sg.kind === 'known') g.kind = 'known'; groups.set(sg.key, g); });
+  openPop(anchor, [...groups].map(([key, g]) => [`${g.word} (${g.n}) · ${t(g.kind === 'known' ? 'sugKnown' : 'sugGuess')}`, () => applyMarks(all.filter(x => x.key === key))]));
 }
-// Underline suggestions in the formatted note, leaving code, links, bold/italic, headings and #tags alone.
-function markPreviewSugs(root) {
-  const vocab = codeVocab(), skip = 'code, pre, a, strong, b, em, i, del, s, h1, h2, h3, h4, h5, h6, .ntag, button, .sug, .nimg-missing';
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
-  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const node of nodes) {
-    const hits = Sug.scan(node.data, vocab, false);
-    if (!hits.length) continue;
-    const frag = document.createDocumentFragment(); let last = 0;
-    for (const h of hits) {
-      frag.append(node.data.slice(last, h.from));
-      const sp = document.createElement('span');
-      sp.className = 'sug sug-' + h.kind; sp.dataset.key = h.key; sp.title = t(h.kind === 'known' ? 'sugKnownTitle' : 'sugGuessTitle'); sp.textContent = h.word;
-      frag.append(sp); last = h.to;
-    }
-    frag.append(node.data.slice(last)); node.replaceWith(frag);
-  }
-}
-noteText.addEventListener('click', () => {
-  if (noteText.selectionStart !== noteText.selectionEnd) return;
-  const p = noteText.selectionStart, sg = noteSugs.find(x => p >= x.start && p <= x.end);
-  const el = sg && $('noteHl').querySelector(`[data-s="${sg.i}"]`);
-  if (el) sugMenu(el, sg, () => applyMarks([sg]), true);
-});
-['keydown', 'input'].forEach(ev => noteText.addEventListener(ev, () => { if (!popEl.hidden && popEl.dataset.soft) closePop(); }));
 
 
 // ---------------------------------------------------------------- notes: pinned header while scrolling
@@ -6189,26 +5868,14 @@ const headH = () => $('noteHead').offsetHeight || 0;
 function syncHeadHeight() { document.documentElement.style.setProperty('--note-head-h', headH() + 'px'); }
 if ('ResizeObserver' in window) new ResizeObserver(syncHeadHeight).observe($('noteHead'));
 if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => $('noteHead').classList.toggle('stuck', !en.isIntersecting)).observe($('noteHeadSentinel'));
-// Where the cursor is on screen, measured with the invisible find layer (same letters, same positions).
-function caretRect() {
-  const pre = $('noteFind'), saved = pre.innerHTML;
-  pre.innerHTML = esc(noteText.value.slice(0, noteText.selectionEnd)) + '<span id="caretProbe">\u200b</span>';
-  const r = $('caretProbe').getBoundingClientRect();
-  pre.innerHTML = saved;
-  return r;
-}
 // Keep the line being written out from under the pinned header (and above the bottom edge).
 function keepCaretVisible() {
   const h = headH();
-  if (!h || liveEd.hidden || document.activeElement !== noteText) return;
-  const r = caretRect();
+  if (!NE || !NE.hasFocus()) return;
+  const r = NE.caretRect(); if (!r) return;
   if (r.top < h + 8) scrollBy(0, r.top - h - 40);
   else if (r.bottom > innerHeight - 8) scrollBy(0, r.bottom - innerHeight + 40);
 }
-let caretQueued = false;
-const queueCaretCheck = () => { if (!caretQueued) { caretQueued = true; requestAnimationFrame(() => { caretQueued = false; keepCaretVisible(); }); } };
-noteText.addEventListener('input', queueCaretCheck);
-noteText.addEventListener('keyup', e => { if (/^(Arrow|Page|Home|End|Enter|Backspace|Delete)/.test(e.key)) queueCaretCheck(); });
 
 
 // ---------------------------------------------------------------- notes on a phone: the list and the open note are two screens
@@ -6241,7 +5908,7 @@ async function loadImages() {
     for (const k of (await kv.keys()).map(String).filter(k => k.startsWith('img-'))) { const id = k.slice(4); imgIds.add(id); imgCache.set(id, await kv.get(k)); }
     imgReady = true;
     await pruneImages();
-    if (imgCache.size) paintPreview();
+    if (imgCache.size && NE) NE.refreshImages();
   } catch (e) { imgReady = false; }
 }
 // Pictures used by notes. withShared = false leaves out shared notes: their pictures live in the note's shared folder
@@ -6313,77 +5980,20 @@ async function addImages(files) {
       const id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
       imgCache.set(id, data); imgIds.add(id);
       await kv.set('img-' + id, data);
-      parts.push(`![${t('imgAlt')}](ping-img:${id})`);
+      parts.push({ src: 'ping-img:' + id, alt: t('imgAlt') });
     } catch (e) { toast(t('imgFailed')); }
   }
-  if (parts.length) insertBlock(noteText, parts.join('\n\n'));
+  if (parts.length && NE) NE.insertImages(parts);
 }
 // The Picture button in the toolbar's More menu: choose picture files from the device.
 function pickPictures() {
   if (noteReadOnly()) return;
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
-  inp.addEventListener('change', () => { const files = imageFiles(inp.files); if (files.length) { noteText.focus(); addImages(files); } });
+  inp.addEventListener('change', () => { const files = imageFiles(inp.files); if (files.length) { if (NE) NE.view.focus(); addImages(files); } });
   inp.click();
 }
 const imageFiles = list => [...(list || [])].map(x => x.kind === 'file' ? x.getAsFile() : x).filter(f => f && f.type && f.type.startsWith('image/'));
-noteText.addEventListener('paste', e => { const files = imageFiles(e.clipboardData && e.clipboardData.items); if (!files.length) return; e.preventDefault(); addImages(files); });
-// Formatted text pasted from a web page or an AI chat (bold, headings, code, lists, tables) keeps its formatting:
-// the HTML on the clipboard is turned into the note's own Markdown. Plain text, and text copied from the note itself, pastes as before.
-function htmlToMarkdown(html) {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('script,style,head,meta,title').forEach(n => n.remove());
-  const blockTags = /^(P|DIV|H[1-6]|UL|OL|LI|TABLE|THEAD|TBODY|TR|PRE|BLOCKQUOTE|HR|SECTION|ARTICLE)$/;
-  const wrap = (s, mk) => { const m = s.match(/^(\s*)([\s\S]*?)(\s*)$/); return m[2] ? m[1] + mk + m[2] + mk + m[3] : s; };
-  const kids = (n, ctx) => [...n.childNodes].map(c => walk(c, ctx)).join('');
-  function walk(n, ctx) {
-    if (n.nodeType === 3) return ctx.pre ? n.nodeValue : n.nodeValue.replace(/\s+/g, ' ');
-    if (n.nodeType !== 1) return '';
-    const tag = n.tagName;
-    if (tag === 'BR') return '\n';
-    if (tag === 'HR') return '\n\n---\n\n';
-    if (tag === 'IMG') return '';
-    if (/^H[1-6]$/.test(tag)) return '\n\n' + '#'.repeat(+tag[1]) + ' ' + kids(n, ctx).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim() + '\n\n';
-    if (tag === 'STRONG' || tag === 'B') return wrap(kids(n, ctx), '**');
-    if (tag === 'EM' || tag === 'I') return wrap(kids(n, ctx), '*');
-    if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') return wrap(kids(n, ctx), '~~');
-    if (tag === 'CODE' && !ctx.pre) return wrap(n.textContent, '`');
-    if (tag === 'PRE') { const c = n.querySelector('code'), lang = c && (c.className.match(/language-([\w+#.-]+)/) || [])[1] || ''; return '\n\n```' + lang + '\n' + n.textContent.replace(/\n$/, '') + '\n```\n\n'; }
-    if (tag === 'A') { const t = kids(n, ctx), href = n.getAttribute('href') || ''; return /^https?:/i.test(href) && t.trim() && t.trim() !== href ? '[' + t.trim() + '](' + href + ')' : t; }
-    if (tag === 'BLOCKQUOTE') return '\n\n' + kids(n, ctx).trim().split('\n').map(l => '> ' + l).join('\n') + '\n\n';
-    if (tag === 'UL' || tag === 'OL') {
-      let i = +n.getAttribute('start') || 1;
-      const items = [...n.children].filter(c => c.tagName === 'LI').map(li => {
-        const box = li.querySelector(':scope > input[type=checkbox]');
-        const mark = box ? (box.checked ? '- [x] ' : '- [ ] ') : tag === 'OL' ? (i++) + '. ' : '- ';
-        const body = kids(li, ctx).replace(/^\s+/, '').replace(/\n{2,}/g, '\n').trimEnd().split('\n').map((l, k) => (k ? '  ' : '') + l).join('\n');
-        return mark + body;
-      });
-      return '\n\n' + items.join('\n') + '\n\n';
-    }
-    if (tag === 'TABLE') {
-      const rows = [...n.querySelectorAll('tr')].map(r => [...r.children].map(c => kids(c, ctx).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()));
-      if (!rows.length) return '';
-      const w = Math.max(...rows.map(r => r.length)), pad = r => '| ' + Array.from({ length: w }, (_, k) => r[k] || '').join(' | ') + ' |';
-      return '\n\n' + [pad(rows[0]), pad(Array(w).fill('---')), ...rows.slice(1).map(pad)].join('\n') + '\n\n';
-    }
-    const inner = kids(n, ctx);
-    return blockTags.test(tag) ? '\n\n' + inner.trim() + '\n\n' : inner;
-  }
-  return kids(doc.body, {}).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-noteText.addEventListener('paste', e => {
-  if (e.defaultPrevented || noteReadOnly()) return;
-  const cd = e.clipboardData, html = cd && cd.getData('text/html');
-  if (!html || !/<(strong|b|h[1-6]|code|pre|em|i|li|table|blockquote|del|s|a)[\s>]/i.test(html)) return;
-  const own = cd.getData('text/plain');
-  if (own && /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|```|\|.*\|)|\*\*.+\*\*|`[^`\n]+`/m.test(own)) return;      // the text is already Markdown: paste it as it is
-  const md = htmlToMarkdown(html);
-  if (!md) return;
-  e.preventDefault(); liveEnsure();
-  edInsert(noteText, md);
-});
-noteText.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-noteText.addEventListener('drop', e => { const files = imageFiles(e.dataTransfer && e.dataTransfer.files); if (!files.length) return; e.preventDefault(); noteText.focus(); addImages(files); });
+
 
 // Whiteboard texts. Static markup keys only need English (the Swedish is in the markup); everything read through t() has both.
 Object.assign(T.en, {
@@ -8978,7 +8588,7 @@ function showTab(name) {
   document.body.classList.toggle('wb-open', name === 'board');   // no text selection while drawing (see .wb-open)
   if (name === 'friends') frRender();
   if (name !== 'notes') flushNote();
-  if (name === 'notes') { renderNotes(); if (!curNote && liveNotes().length) loadNote(sortedNotes()[0]); else paintPreview(); }
+  if (name === 'notes') { renderNotes(); if (!curNote && liveNotes().length) loadNote(sortedNotes()[0]); else if (NE) NE.refreshImages(); }
   if (name === 'reminders') quickInput.focus();
   if (name === 'settings') renderSnapshots();
   if (name === 'board') wbShow();
@@ -9079,8 +8689,8 @@ function previewSound(selId) {
 $('langSeg').addEventListener('click', e => {
   const b = e.target.closest('[data-lang-set]'); if (!b || b.dataset.langSet === lang()) return;
   S.settings.lang = b.dataset.langSet; save();
-  renderAll(); updateQuickPreview(); updateFileUi(); renderSnapshots(); updateNoteStatus(); updateSugBar();
-  paintPreview();
+  renderAll(); updateQuickPreview(); updateFileUi(); renderSnapshots(); updateNoteStatus();
+  if (NE) { noteSync(); NE.setText(curNote ? curNote.text : ''); noteToolsState(); }     // labels in the note (code languages, the hint) follow the language
 });
 $('paletteSet').addEventListener('click', e => { const b = e.target.closest('[data-palette-set]'); if (!b) return; S.settings.palette = b.dataset.paletteSet; save(); applyTheme(); });
 
@@ -9121,9 +8731,9 @@ document.addEventListener('click', e => {
     case 'close-trash': $('trashDlg').hidden = true; break;
     case 'trash-empty': emptyTrash(); break;
     case 'new-note-menu': newNoteMenu(b); break;
-    case 'note-tools-more': openPop(b, [['` ' + t('fmtCode'), () => applyFmt('code')], ['</> ' + t('codeInsert'), () => openCodeDlg()],
-      ['▦ ' + t('fmtTable'), () => applyFmt('table')], ['⇢ ' + t('fmtFlow'), () => applyFmt('flow')], ['🖼 ' + t('fmtPicture'), () => applyFmt('picture')],
-      ['📅 ' + t('fmtDate'), () => applyFmt('date')], ['― ' + t('fmtHr'), () => applyFmt('hr')]], { noFocus: true }); break;
+    case 'note-tools-more': openPop(b, [['</> ' + t('codeInsert'), () => openCodeDlg()], ['⇢ ' + t('fmtFlow'), () => applyFmt('flow')],
+      ['― ' + t('fmtHr'), () => applyFmt('hr')], ['📅 ' + t('fmtDate'), () => applyFmt('date')]], { noFocus: true }); break;
+    case 'note-block': noteBlockMenu(b); break;
     case 'close-link': closeLinkDlg(); break;
     case 'find-open': openFind(); break;
     case 'restore-go': doRestore(); break;
@@ -9471,7 +9081,7 @@ async function doRestore() {
 
 $('setSound').addEventListener('change', e => { S.settings.sound = e.target.checked; save(); if (e.target.checked) { const a = alertCfg(); playSound(a.sound, a.volume); } });
 $('setIcs').addEventListener('change', e => { S.settings.icsOnSave = e.target.checked; save(); });
-$('setMono').addEventListener('change', e => { S.settings.mono = e.target.checked; save(); noteText.classList.toggle('mono', S.settings.mono); $('noteHl').classList.toggle('mono', S.settings.mono); $('noteFind').classList.toggle('mono', S.settings.mono); $('noteMeasure').classList.toggle('mono', S.settings.mono); noteOverlay.paint(); });
+$('setMono').addEventListener('change', e => { S.settings.mono = e.target.checked; save(); if (NE) NE.view.dom.classList.toggle('mono', S.settings.mono); });
 $('setUtc').addEventListener('change', e => { S.settings.utcClock = e.target.checked; save(); });
 
 // ---------------------------------------------------------------- keyboard
@@ -9525,7 +9135,7 @@ document.addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- sync, saving on close
 addEventListener('storage', e => {
-  if (e.key !== KEY || document.activeElement === noteText) return;
+  if (e.key !== KEY || (NE && NE.hasFocus())) return;
   const keepId = curNote && curNote.id;
   S = load(); rebase();
   curNote = keepId ? S.notes.find(n => n.id === keepId) || null : null;
@@ -9556,10 +9166,7 @@ function renderAll() {
   $('setIcs').checked = S.settings.icsOnSave;
   $('setMono').checked = S.settings.mono;
   $('setUtc').checked = S.settings.utcClock;
-  noteText.classList.toggle('mono', S.settings.mono);
-  $('noteHl').classList.toggle('mono', S.settings.mono);
-  $('noteFind').classList.toggle('mono', S.settings.mono);
-  $('noteMeasure').classList.toggle('mono', S.settings.mono);
+  if (NE) NE.view.dom.classList.toggle('mono', !!S.settings.mono);
   applyLang();
   applyTheme();
   setSide(sideOpen());
@@ -11143,7 +10750,7 @@ async function cloudPictures(c, uid) {
     cs.pics[id] = 1; delete cs.picsMissing[id];
     try { await kv.set('img-' + id, url); } catch (e) { }
   }
-  if (added) { paintPreview(); renderNotes(); }
+  if (added) { if (NE) NE.refreshImages(); renderNotes(); }
   for (const id of plan.remove) {
     const { error } = await store.remove([`${uid}/${id}`]);
     if (!error) { delete cs.pics[id]; delete cs.picsUnref[id]; cloud.filesChanged = true; }
@@ -11206,6 +10813,7 @@ function sharedToTrash(n, keep) {
 async function sharedSync(c, oneId = null) {
   if (!sharedReady() || SHARED.busy) return;
   SHARED.busy = true; SHARED.clash = false;
+  noteSync();                               // what was just typed counts, even before the editor's short wait is over
   const before = curNote;
   try {
     const local = S.notes.filter(n => n.shared && (!oneId || n.id === oneId));
@@ -11246,8 +10854,8 @@ function sharedRefresh(before) {
   try { save(); } finally { cloud.selfSave = false; }
   if (curNote && !S.notes.includes(curNote)) curNote = null;
   if (curNote !== before) { const n = curNote; curNote = null; loadNote(n); }
-  else if (curNote && noteText.value !== curNote.text) keepCaret(curNote.text);
-  paintPreview(); renderNotes(); updateNoteStatus();
+  else if (curNote && NE && NE.getText() !== curNote.text) NE.setText(curNote.text, { keep: true });
+  renderNotes(); updateNoteStatus();
 }
 // Pictures in shared notes: files in the note's own folder, shared/{note id}/{picture id}, which everyone in the note
 // can read. Editors (and the owner) upload the ones they have; everyone downloads the ones they lack.
@@ -11284,7 +10892,7 @@ async function sharedPictures(c, oneId) {
     }
   }
   if (!oneId) for (const k of Object.keys(cs.sharedPics)) if (!alive.has(k)) delete cs.sharedPics[k];
-  if (added) { paintPreview(); renderNotes(); }
+  if (added) { if (NE) NE.refreshImages(); renderNotes(); }
   cloudKeep();
 }
 // While a shared note is open (and the page is visible), check it every 10 seconds and when the window gets focus.
@@ -11998,6 +11606,7 @@ function uxMigrate() {
   return true;
 }
 if (uxMigrate() && isActiveWindow) save();
+noteEditorInit();
 renderAll();
 purgeTrash();
 updateNoteStatus();

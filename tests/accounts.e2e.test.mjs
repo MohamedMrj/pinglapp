@@ -855,7 +855,8 @@ const openNoteTab = async (page, text) => {
 };
 const sharedRow = (page, id) => page.evaluate(i => JSON.parse(JSON.stringify(window.PING_ACCOUNTS_FAKE.db.shared[i] || null)), id);
 const syncShared = page => page.evaluate(() => sharedSync(acct.client));
-const typeInNote = (page, text) => page.evaluate(tx => { noteText.value = tx; noteText.dispatchEvent(new Event('input')); }, text);
+// as if typed: one change to the whole page, made by the person (not loaded from outside)
+const typeInNote = (page, text) => page.evaluate(tx => { const v = NE.view, d = PingNotes.parseMarkdown(tx); v.dispatch(v.state.tr.replaceWith(0, v.state.doc.content.size, d.content)); }, text);
 const carolSaves = (page, id, text) => page.evaluate(([i, tx]) => { const s = window.PING_ACCOUNTS_FAKE.db.shared[i]; s.data = { text: tx, history: s.data.history || [] }; s.rev++; sessionStorage.setItem('fakedb', JSON.stringify(window.PING_ACCOUNTS_FAKE.db)); }, [id, text]);
 
 test('shared notes: share a note with a friend from Dela; names are text; earlier versions stay private', async () => {
@@ -905,14 +906,14 @@ test('shared notes: a friend\'s note arrives; edits on both sides are combined l
   await typeInNote(page, 'Lista\n- [x] a');
   await carolSaves(page, ID, 'Lista\n- [ ] a\n- [ ] b');
   await syncShared(page);
-  assert.equal(await page.evaluate(() => noteText.value), 'Lista\n- [x] a\n- [ ] b');
+  assert.equal(await page.evaluate(() => NE.getText()), 'Lista\n- [x] a\n- [ ] b');
   assert.deepEqual([(await sharedRow(page, ID)).rev, (await sharedRow(page, ID)).data.text], [3, 'Lista\n- [x] a\n- [ ] b']);
   // Both change the same line: Carol's (saved first) wins, Alice's version is in the history.
   await typeInNote(page, 'Lista X\n- [x] a\n- [ ] b');
   await carolSaves(page, ID, 'Lista 2\n- [x] a\n- [ ] b');
   await syncShared(page);
   await page.waitForFunction(() => /samma rader/.test($('toastMsg').textContent));
-  assert.equal(await page.evaluate(() => noteText.value), 'Lista 2\n- [x] a\n- [ ] b');
+  assert.equal(await page.evaluate(() => NE.getText()), 'Lista 2\n- [x] a\n- [ ] b');
   assert.ok((await sharedRow(page, ID)).data.history.some(h => h.text === 'Lista X\n- [x] a\n- [ ] b'), 'nothing is lost');
   // Nothing new here: nothing is sent.
   const before = (await sharedRow(page, ID)).rev;
@@ -930,7 +931,7 @@ test('shared notes: read only means no typing, no ticking, nothing sent; being r
   await openNoteTab(page);
   await syncShared(page);
   await page.evaluate(id => loadNote(S.notes.find(n => n.id === id)), ID);
-  assert.equal(await page.evaluate(() => noteText.readOnly), true);
+  assert.equal(await page.evaluate(() => !NE.view.editable), true);
   assert.match(await page.textContent('#noteStatus'), /bara läsa/);
   await page.evaluate(() => setNoteText('Plan\n- [x] x'));
   await page.waitForFunction(() => /inte ändra/.test($('toastMsg').textContent));
@@ -945,7 +946,7 @@ test('shared notes: read only means no typing, no ticking, nothing sent; being r
   assert.equal(await page.evaluate(id => S.notes.some(n => n.id === id), ID), false);
   assert.deepEqual(await page.evaluate(() => S.notes.filter(n => n.trashed && n.text === 'Plan\n- [ ] x').length), 1);
   assert.equal(await page.evaluate(() => curNote), null);
-  assert.equal(await page.evaluate(() => noteText.readOnly), false);
+  assert.equal(await page.evaluate(() => !NE.view.editable), false);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

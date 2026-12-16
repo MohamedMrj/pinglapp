@@ -78,6 +78,7 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
 - Not done, owner's call: the hand test on real devices with real PeerJS (all browser tests use the local stand-in) before merging to `main`.
 - Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.
 - 2026-12-16: M17, windows over the board: every window over the board (the selection's settings, the tool list, the symbol and keypad pickers) has a ✕ that shrinks it to a tab at the edge, and a grip to drag it aside (kept per device, double-click to reset). Tag `wb-m17-windows`.
+- 2026-12-16: M18, the notes editor: a note is one formatted page you type in (ProseMirror, bundled as `packs/notes.js`). Ctrl+A selects the whole note. Simpler toolbar (text style, B I S code link, lists, checklist, quote, table, picture, More); a `/` menu; a menu over selected text; tables with a bar for rows and columns; pictures added, pasted, dragged and resized. Notes are still Markdown, and unchanged lines are written back exactly as they were. See `docs/NOTES.md`. File attachments wait for the owner. Tag `wb-m18-editor`.
 
 ## Known issues to look at in the bug hunt (found while building)
 

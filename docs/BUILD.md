@@ -13,6 +13,10 @@ changes no source file.
 | `npm run test:dist` | builds twice (outputs must be byte-identical), then runs the unit tests on `dist/pwa`, the browser tests on the portable file and on the minified build |
 | `npm test` | the normal test suite on the source (`tests/`, needs `npm --prefix tests install`) |
 
+Bundled packs live in `packs/` (built from `src/` by `node build-packs.mjs`; `--check` verifies they are up to date).
+`packs/notes.js` is the notes editor (ProseMirror, see `docs/NOTES.md`). It loads with the page, not lazily, because
+the notes tab needs it at once.
+
 ## Outputs
 
 - `dist/pwa/`: the deployable files. Same as the repository root; with `--minify` only `index.html` differs.

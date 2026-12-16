@@ -18,8 +18,8 @@ const SITE = 'https://pinglapp.com/';
 // Everything the hosted app serves (see .nojekyll / CNAME: GitHub Pages publishes the repository root).
 const DEPLOY = ['index.html', 'sw.js', 'manifest.webmanifest', 'privacy.html', 'terms.html', 'Ping.ico', 'CNAME', '.nojekyll',
   'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
-  'packs/core.js', 'packs/math.js', 'packs/code.js', 'packs/plan.js', 'packs/brain.js', 'packs/sci.js', 'packs/ux.js', 'packs/meet.js', 'packs/biz.js', 'packs/story.js', 'packs/learn.js',
-  'vendor/peerjs-1.5.5.min.js', 'vendor/peerjs.LICENSE.txt', 'vendor/supabase-js-2.119.0.js', 'vendor/supabase-js.LICENSE.txt', 'vendor/README.md'];
+  'packs/core.js', 'packs/notes.js', 'packs/math.js', 'packs/code.js', 'packs/plan.js', 'packs/brain.js', 'packs/sci.js', 'packs/ux.js', 'packs/meet.js', 'packs/biz.js', 'packs/story.js', 'packs/learn.js',
+  'vendor/peerjs-1.5.5.min.js', 'vendor/peerjs.LICENSE.txt', 'vendor/supabase-js-2.119.0.js', 'vendor/supabase-js.LICENSE.txt', 'vendor/prosemirror.LICENSE.txt', 'vendor/README.md'];
 // Vendored libraries (vendor/README.md): the name of the object in index.html that holds { src, sri }, and the file.
 // The build fails if a file is missing or doesn't match its integrity hash. The portable file embeds PeerJS (sharing
 // works from disk) but not supabase-js (accounts are off on file://).
@@ -97,6 +97,11 @@ let portable = html
   .replace(/href="(privacy|terms)\.html"/g, `href="${SITE}$1.html"`);
 const packText = n => { const t = readFileSync(join(ROOT, 'packs', n + '.js'), 'utf8'); if (/<\/script/i.test(t)) fail('packs/' + n + '.js contains </script'); return t; };
 if (!portable.includes('<script src="packs/core.js"></script>')) fail('index.html does not load packs/core.js');
+if (!portable.includes('<script src="packs/notes.js"></script>')) fail('index.html does not load packs/notes.js');
+// the notes editor, with the licences of the libraries in it
+const pmLicence = readFileSync(join(ROOT, 'vendor/prosemirror.LICENSE.txt'), 'utf8').replace(/\r\n/g, '\n').trim();
+if (pmLicence.includes('--')) fail('vendor/prosemirror.LICENSE.txt contains --, which cannot go in an HTML comment');
+portable = portable.replace('<script src="packs/notes.js"></script>', () => `<!--\n${pmLicence}\n-->\n<script>${packText('notes')}</script>`);
 portable = portable.replace('<script src="packs/core.js"></script>',
   () => `<script>${packText('core')}</script>\n` + PACK_FILES.map(n => `<script type="text/ping-pack" data-pack="${n}">${packText(n)}</script>`).join('\n') +
     VENDOR.filter(v => v.portable).map(v => {

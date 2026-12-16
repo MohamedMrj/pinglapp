@@ -464,11 +464,11 @@ test('titles, notes and Markdown can never run code or inject HTML', async () =>
   const { ctx, page } = await open({ seed: { reminders: [{ id: 'x', title: evil, notes: evil, due: Date.now() - 1000, repeat: 'none', tags: ['<b>'], fired: false }], notes: [{ id: 'n', text: '# ' + evil + '\n\n' + evil + '\n\n[click](javascript:alert(1)) ![a](javascript:alert(1))\n\n```html\n' + evil + '\n```', modified: Date.now() }] } });
   await page.waitForSelector('.alert');
   await tab(page, 'notes');
-  await page.evaluate(() => liveFocus(0));   // the formatted note and the open editor, both at once
+  await page.evaluate(() => NE.focus('start'));
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => window.__pwned), undefined);
-  assert.equal(await page.locator('#notePreview a[href^="javascript"], #notePreview img[src^="javascript"]').count(), 0);
-  assert.equal(await page.locator('#groups img, .alert img, #notePreview img, #noteHl img').count(), 0);
+  assert.equal(await page.locator('#noteText a[href^="javascript"], #noteText img[src^="javascript"], #noteText img[data-src^="javascript"]').count(), 0);
+  assert.equal(await page.locator('#groups img, .alert img, #noteText img').count(), 0);
   await ctx.close();
 });
 
@@ -483,6 +483,20 @@ test('links keep their underscores and stars; formatting around them still works
   assert.equal(r.bold, 'bold');
   assert.equal(r.em, 'it');
   assert.equal(r.tags, 1);
+  await ctx.close();
+});
+
+test('printing and exporting read what the editor writes: picture widths, line breaks in list items, | inside table cells', async () => {
+  const { ctx, page } = await open();
+  const r = await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.innerHTML = renderMarkdown('- [ ] first\n  second line\n- plain\n\n| a \\| b | c |\n| --- | --- |\n| 1 | 2 |\n\n![Kart|320](https://example.com/x.png)');
+    return { li: [...box.querySelectorAll('li')].map(l => l.innerHTML.includes('<br>') ? 'br' : 'no'), th: [...box.querySelectorAll('th')].map(c => c.textContent),
+      img: box.querySelector('img') && [box.querySelector('img').getAttribute('width'), box.querySelector('img').alt] };
+  });
+  assert.deepEqual(r.li, ['br', 'no']);
+  assert.deepEqual(r.th, ['a | b', 'c']);
+  assert.deepEqual(r.img, ['320', 'Kart']);
   await ctx.close();
 });
 
@@ -506,7 +520,7 @@ test('notes: typing saves, delete goes to the trash with undo, and history keeps
   const { ctx, page } = await open();
   await tab(page, 'notes');
   await page.click('#noteText');
-  await page.keyboard.type('# Första\n\nhej');
+  await page.keyboard.type('# Första'); await page.keyboard.press('Enter'); await page.keyboard.type('hej');
   await page.waitForTimeout(400);
   let d = await stored(page);
   assert.equal(d.notes.length, 1);
@@ -563,15 +577,18 @@ test('a reminder row shows Klar, Skjut upp and ⋯; the menu holds Redigera, the
   await ctx.close();
 });
 
-test('notes toolbar: checklist and reminder are labelled; code, table and divider are under Mer; pin says what it does', async () => {
+test('notes toolbar: checklist, table and picture are on it; code, diagram and divider are under Mer; pin says what it does', async () => {
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: 'Hej', created: 1, modified: 1 }] } });
   await tab(page, 'notes');
   assert.match(await page.innerText('#noteTools [data-fmt="task"]'), /Checklista/);
-  assert.equal(await page.locator('#noteTools [data-fmt="table"], #noteTools [data-fmt="hr"], #noteTools [data-fmt="code"]').count(), 0);
+  assert.equal(await page.locator('#noteTools [data-fmt="table"]').count(), 1);
+  assert.equal(await page.locator('#noteTools [data-fmt="picture"]').count(), 1);
+  assert.equal(await page.locator('#noteTools [data-fmt="hr"]').count(), 0);
+  await page.locator('#noteText p').click(); await page.keyboard.press('End');
   await page.click('#noteTools [data-act="note-tools-more"]');
-  assert.deepEqual(await page.locator('#pop button').allInnerTexts(), ['` Kod i texten', '</> Infoga kod', '▦ Tabell', '⇢ Diagram', '🖼 Bild', '📅 Datum och tid', '― Avdelare']);
+  assert.deepEqual(await page.locator('#pop button').allInnerTexts(), ['</> Infoga kod', '⇢ Diagram', '― Avdelare', '📅 Datum och tid']);
   await page.click('#pop button:has-text("Avdelare")');
-  assert.match(await page.evaluate(() => curNote.text), /---/, 'the divider went into the note');
+  assert.match(await page.evaluate(() => { noteSync(); return curNote.text; }), /---/, 'the divider went into the note');
   assert.equal((await page.innerText('#notePinBtn')).trim(), 'Fäst överst');
   await page.click('#notePinBtn');
   assert.equal((await page.innerText('#notePinBtn')).trim(), 'Ta bort fästning');
@@ -585,7 +602,7 @@ test('notes on a phone: the list and the open note are two screens, with a way b
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click('#bottomNav [data-tab="notes"]');
   assert.equal(await page.isVisible('#noteList'), true, 'the list first');
-  assert.equal(await page.isVisible('#noteText, #notePreview'), false, 'no note yet');
+  assert.equal(await page.isVisible('#noteText'), false, 'no note yet');
   await page.click('#noteList li[data-id="b"]');
   assert.equal(await page.isVisible('#noteList'), false, 'the note fills the screen');
   assert.equal(await page.isVisible('#noteBackBtn'), true);
@@ -725,7 +742,7 @@ test('notifications are asked for once: no chip while the banner is up; after "I
 test('the UTC clock and the code font are switched off once for everyone; switching them back on sticks', async () => {
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [], settings: { lang: 'sv', onboarded: true, driveGuideSeen: true, utcClock: true, mono: true } } });
   assert.equal(await page.textContent('#clock'), '');
-  assert.deepEqual(await page.evaluate(() => [S.settings.utcClock, S.settings.mono, S.settings.uxV, noteText.classList.contains('mono')]), [false, false, 1, false]);
+  assert.deepEqual(await page.evaluate(() => [S.settings.utcClock, S.settings.mono, S.settings.uxV, NE.view.dom.classList.contains('mono')]), [false, false, 1, false]);
   await tab(page, 'settings');
   await page.check('#setUtc');
   await page.reload();
@@ -852,179 +869,118 @@ test('notes: the list stays in view at the bottom of a long note, and picking a 
   await ctx.close();
 });
 
-// ------------------------------------------------------------------ notes: one view (live preview)
+// ------------------------------------------------------------------ notes: the editor (one formatted page you type in)
 const LIVE_NOTE = ['# Plan', '', 'Ett stycke med **fetstil** och en [länk](https://example.com/x).', '', '## Lista', '',
   '- [ ] Ring Anna', '- [ ] Boka möte', '- [ ] Skicka rapport', '', '1. Ett', '2. Två', '3. Tre', '', '```sql', 'SELECT 1;', '```', '', 'Sista raden.'].join('\n');
-const liveState = page => page.evaluate(() => ({ live: live && { ...live }, open: liveOpen(), line: lineAt(noteText.selectionStart), focus: document.activeElement === noteText,
-  shown: [...$('notePreview').children].filter(e => e !== liveEd).map(e => e.tagName + (e.start > 1 ? '@' + e.start : '')).join(' ') }));
+const noteNow = page => page.evaluate(() => { noteSync(); return curNote.text; });
 
-test('notes: one view, formatted, with no Edit/Preview buttons; a click opens just that part with the cursor there', async () => {
+test('notes: the whole note is one formatted page; Ctrl+A selects all of it, typing replaces it and Ctrl+Z brings it back', async () => {
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: LIVE_NOTE, created: 1, modified: 1 }] } });
   await tab(page, 'notes');
-  assert.equal(await page.locator('[data-view]').count(), 0, 'no view buttons');
-  let s = await liveState(page);
-  assert.equal(s.open, false, 'opens fully formatted');
-  assert.equal(await page.locator('#notePreview h1').innerText(), 'Plan');
-  assert.equal(await page.isVisible('#noteTools'), true, 'the toolbar is always there');
-  await page.locator('#notePreview strong', { hasText: 'fetstil' }).click();   // the middle of the word
-  s = await liveState(page);
-  assert.equal(s.open, true); assert.equal(s.focus, true);
-  assert.deepEqual(s.live, { a: 2, b: 3 }, 'only the paragraph is open');
-  assert.equal(await page.locator('#notePreview > p').count(), 1, 'the rest stays formatted (the last paragraph)');
-  const r = await page.evaluate(() => { const p = noteText.selectionStart, v = noteText.value; return { p, from: v.indexOf('fetstil'), to: v.indexOf('fetstil') + 7 }; });
-  assert.ok(r.p > r.from && r.p < r.to, `the cursor lands inside the clicked word: ${JSON.stringify(r)}`);
-  // typing changes the note and is saved; Esc shows it all formatted again
-  await page.keyboard.press('End'); await page.keyboard.type(' Mer text.');
-  await page.waitForTimeout(600);
-  assert.match((await stored(page)).notes[0].text, /example\.com\/x\)\. Mer text\./);
-  await page.keyboard.press('Escape');
-  assert.equal((await liveState(page)).open, false);
-  assert.match(await page.locator('#notePreview > p').first().innerText(), /Mer text\.$/);
+  assert.equal(await page.locator('#noteText h1').innerText(), 'Plan');
+  assert.equal(await page.locator('#noteText strong').innerText(), 'fetstil');
+  assert.equal(await page.locator('#noteText li.task').count(), 3);
+  assert.equal(await page.locator('#noteText ol li').count(), 3);
+  assert.match(await page.locator('#noteText .code-lang').innerText(), /SQL/);
+  assert.equal(await page.evaluate(() => $('noteText').getAttribute('contenteditable')), 'true', 'the page itself is where you type');
+  // a click puts the cursor in the formatted text, right there
+  await page.locator('#noteText strong').click();
+  assert.equal(await page.evaluate(() => NE.hasFocus() && NE.view.state.selection.$from.parent.textContent.includes('fetstil')), true);
+  // Ctrl+A: everything, and typing replaces everything
+  await page.keyboard.press('Control+a');
+  assert.deepEqual(await page.evaluate(() => { const s = NE.view.state.selection; return [s.from, s.to === NE.view.state.doc.content.size]; }), [0, true]);
+  await page.keyboard.type('Ny text');
+  assert.equal(await noteNow(page), 'Ny text');
+  await page.keyboard.press('Control+z');
+  assert.equal(await noteNow(page), LIVE_NOTE, 'undo brings the note back, exactly as it was written');
+  // copying gives the note as Markdown
+  assert.equal(await page.evaluate(() => NE.view.someProp('clipboardTextSerializer')(NE.view.state.doc.slice(0, NE.view.state.doc.content.size))), LIVE_NOTE);
+  await page.waitForTimeout(350);
+  assert.equal((await stored(page)).notes[0].text, LIVE_NOTE);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test('notes: arrow keys move from part to part, and lists split around the open item', async () => {
+test("notes: checkboxes tick, links open only with Ctrl+click, the toolbar and the menu on selected text format the selection", async () => {
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: LIVE_NOTE, created: 1, modified: 1 }] } });
   await tab(page, 'notes');
-  await page.locator('#notePreview li.task span', { hasText: 'Boka möte' }).click();
-  let s = await liveState(page);
-  assert.deepEqual(s.live, { a: 7, b: 8 }, 'just the one list item');
-  assert.match(s.shown, /^H1 P H2 UL UL OL/, 'the list is split around it: ' + s.shown);
-  await page.keyboard.press('ArrowDown');
-  s = await liveState(page);
-  assert.equal(s.line, 8); assert.deepEqual(s.live, { a: 8, b: 9 });
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
-  s = await liveState(page);
-  assert.equal(s.line, 11, 'on "2. Två"');
-  assert.match(s.shown, /OL OL@3/, 'the numbered list goes on from 3 after the open item: ' + s.shown);
-  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
-  assert.equal((await liveState(page)).line, 9, 'a blank line opens with the part above it');
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test("notes: checkboxes tick, links don't navigate on a plain click, toolbar and find open the right part", async () => {
-  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: LIVE_NOTE, created: 1, modified: 1 }] } });
-  await tab(page, 'notes');
-  await page.locator('#notePreview li.task input').first().click();
-  assert.match((await stored(page)).notes[0].text, /- \[x\] Ring Anna/);
-  assert.equal((await liveState(page)).open, false, "ticking a box doesn't open the editor");
-  const url = page.url();
-  await page.locator('#notePreview a', { hasText: 'länk' }).click();
-  assert.equal(page.url(), url, 'a plain click on a link edits instead of leaving');
-  assert.equal((await liveState(page)).open, true);
-  await page.keyboard.press('Escape');
-  // the toolbar works with nothing open: it opens the part at the cursor
-  await page.evaluate(() => { const k = noteText.value.indexOf('Sista'); setSel(k, k + 5); });
+  await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); }; });
+  await page.locator('#noteText li.task input').first().click();
+  assert.match(await noteNow(page), /- \[x\] Ring Anna\n- \[ \] Boka möte/);
+  assert.match(await noteNow(page), /^# Plan\n\nEtt stycke/, 'the rest of the note is untouched');
+  await page.locator('#noteText a', { hasText: 'länk' }).click();
+  assert.deepEqual(await page.evaluate(() => window.__opened), [], 'a plain click only puts the cursor in the link');
+  assert.equal(page.url().includes('example.com'), false);
+  await page.locator('#noteText a', { hasText: 'länk' }).click({ modifiers: ['Control'] });
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['https://example.com/x']);
+  // the toolbar: bold on the selected word, and the button shows it
+  await page.locator('#noteText p', { hasText: 'Sista' }).dblclick({ position: { x: 5, y: 5 } });
   await page.click('#noteTools [data-fmt="bold"]');
-  assert.match(await page.evaluate(() => noteText.value), /\*\*Sista\*\* raden\./);
-  assert.equal((await liveState(page)).open, true);
-  // find opens the part that holds the match
-  await page.keyboard.press('Control+f');
-  await page.keyboard.type('SELECT');
-  await page.waitForTimeout(100);
-  assert.deepEqual((await liveState(page)).live, { a: 14, b: 17 }, 'the code block with the match is open');
-  assert.equal(await page.locator('#noteFind mark.cur').count(), 1);
+  assert.match(await noteNow(page), /\*\*Sista\*\* raden\./);
+  await page.waitForTimeout(50);
+  assert.equal(await page.getAttribute('#noteTools [data-fmt="bold"]', 'aria-pressed'), 'true');
+  // the menu over selected text: italic
+  await page.locator('#noteText p', { hasText: 'Sista' }).dblclick({ position: { x: 70, y: 5 } });
+  await page.waitForSelector('.pm-bubble:not([hidden])');
+  await page.click('.pm-bubble [aria-label="Kursiv (Ctrl+I)"]');
+  assert.match(await noteNow(page), /\*\*Sista\*\* \*raden\*\./);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test('notes: a new note opens ready to write, and finished parts turn formatted as you go', async () => {
+test('notes: Markdown typed as you write turns into formatting, and is kept as Markdown', async () => {
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [] } });
   await tab(page, 'notes');
-  assert.equal((await liveState(page)).open, true, 'with no notes, the editor is open');
-  await page.click('#noteText');
-  await page.keyboard.type('# Ny\n\nHej **du**\n\nTredje');
-  await page.waitForTimeout(700);
-  const s = await liveState(page);
-  assert.deepEqual(s.live, { a: 4, b: 5 }, 'the part being written is open');
-  assert.match(s.shown, /^H1 P$/, 'the parts above are formatted: ' + s.shown);
-  assert.equal(await page.locator('#notePreview strong').innerText(), 'du');
-  assert.equal((await stored(page)).notes[0].text, '# Ny\n\nHej **du**\n\nTredje');
+  await page.click('.note-side [data-act="new-note"]');
+  const k = page.keyboard;
+  await k.type('# Rubrik'); await k.press('Enter');
+  await k.type('- ett'); await k.press('Enter'); await k.type('två'); await k.press('Enter'); await k.press('Enter');
+  await k.type('1. a'); await k.press('Enter'); await k.type('b'); await k.press('Enter'); await k.press('Enter');
+  await k.type('[ ] gör'); await k.press('Enter'); await k.press('Enter');
+  await k.type('> citat'); await k.press('Enter'); await k.press('Enter');
+  await k.type('vanlig **fet** och *kursiv* och `kod`'); await k.press('Enter');
+  await k.type('```js'); await k.press('Enter'); await k.type('let a = 1;');
+  assert.equal(await noteNow(page), '# Rubrik\n\n- ett\n- två\n\n1. a\n2. b\n\n- [ ] gör\n\n> citat\n\nvanlig **fet** och *kursiv* och `kod`\n\n```js\nlet a = 1;\n```');
+  assert.equal(await page.locator('#noteText h1').innerText(), 'Rubrik');
+  assert.equal(await page.locator('#noteText em').innerText(), 'kursiv');
+  // Shift+Enter is a line break in the same paragraph; Backspace at the start of a heading makes it text again
+  await page.locator('#noteText h1').click(); await k.press('Home'); await k.press('Backspace');
+  assert.match(await noteNow(page), /^Rubrik\n\n- ett/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test('notes: dragging selects formatted text for copying (also across parts); a plain click still opens a part', async () => {
-  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: LIVE_NOTE, created: 1, modified: 1 }] } });
+test('notes: the / menu inserts a table, code, a checklist and more; the table bar adds rows', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [] } });
   await tab(page, 'notes');
-  await page.evaluate(() => document.addEventListener('copy', e => { window.__copied = e.clipboardData.getData('text/plain') || getSelection().toString(); }));
-  const drag = async (from, to, dx = 30) => {
-    const a = await page.locator(from).boundingBox(), b = await page.locator(to).boundingBox();
-    await page.mouse.move(a.x + dx, a.y + a.height / 2); await page.mouse.down();
-    await page.mouse.move(b.x + 60, b.y + b.height / 2, { steps: 8 }); await page.mouse.up();
-  };
-  // from the paragraph down into the list: a normal selection, nothing opens
-  await drag('#notePreview > p >> nth=0', '#notePreview li.task >> nth=1');
-  let s = await liveState(page);
-  assert.equal(s.open, false, 'dragging does not open a part');
-  const picked = await page.evaluate(() => getSelection().toString());
-  assert.match(picked, /fetstil[\s\S]*Lista[\s\S]*Ring Anna/, 'the selection spans the parts: ' + picked);
-  await page.keyboard.press('Control+c');
-  assert.match(await page.evaluate(() => window.__copied), /Lista/);
-  assert.doesNotMatch(picked, /⏰/, 'the reminder buttons are not part of the selection');
-  // a plain click still opens the part
-  await page.locator('#notePreview h2').click();
-  s = await liveState(page);
-  assert.deepEqual(s.live, { a: 4, b: 5 });
-  // with that part open, a selection from the heading above to the list below copies the open part's text too
-  await drag('#notePreview h1', '#notePreview li.task >> nth=1', 1);
-  assert.equal((await liveState(page)).open, true, 'the open part stays while you select');
-  await page.keyboard.press('Control+c');
-  const copied = await page.evaluate(() => window.__copied);
-  assert.match(copied, /Plan[\s\S]*fetstil[\s\S]*## Lista[\s\S]*Ring Anna/, 'copied: ' + copied);
-  assert.doesNotMatch(copied, /⏰/, 'no button icons in the copy');
-  assert.match(copied, /Ring Anna\n/, 'one line per list item');
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('notes: ticking a checkbox keeps the open part and the page where they are (real-speed clicks)', async () => {
-  const text = ['# Lång', '', ...Array.from({ length: 20 }, (_, i) => `Stycke ${i + 1}.\n`), ...Array.from({ length: 6 }, (_, i) => `- [ ] Uppgift ${i + 1}`)].join('\n');
-  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text, created: 1, modified: 1 }] } });
-  await page.setViewportSize({ width: 1280, height: 700 });
-  await tab(page, 'notes');
-  // like Edge on Windows: a clicked checkbox takes the keyboard focus
-  await page.evaluate(() => document.addEventListener('mousedown', e => { if (e.target.matches('input[type=checkbox]')) e.target.focus(); }, true));
-  await page.locator('#notePreview > p', { hasText: 'Stycke 18.' }).click();
-  const before = await page.evaluate(() => ({ live: { ...live }, sel: noteText.selectionStart }));
-  await page.locator('#notePreview li.task input').nth(2).scrollIntoViewIfNeeded();
-  const y = await page.evaluate(() => scrollY);
-  for (const k of [2, 3]) await page.locator('#notePreview li.task input').nth(k).click({ delay: 120 });
-  await page.waitForTimeout(100);       // Edge resets an unfocused editor's cursor on the next frame: Pinglapp must not follow it
-  const after = await page.evaluate(() => ({ live: live && { a: live.a, b: live.b }, sel: selNow()[0], y: scrollY, text: noteText.value }));
-  assert.match(after.text, /- \[x\] Uppgift 3\n- \[x\] Uppgift 4/);
-  assert.deepEqual(after.live, before.live, 'the open part stays open where it was');
-  assert.equal(after.sel, before.sel, 'Pinglapp still has the cursor where it was');
-  assert.equal(after.y, y, 'the page did not scroll');
-  // carrying on typing (here via the toolbar, which doesn't move the mouse) writes where the cursor was
-  await page.click('#noteTools [data-fmt="bold"]');
-  assert.match(await page.evaluate(() => noteText.value), /Stycke 18\.\*\*/, 'bold went in at the old cursor, not at the start');
-  assert.deepEqual(await page.evaluate(() => ({ a: live.a, b: live.b })), before.live);
-  assert.deepEqual(errors, []);
-  await ctx.close();
-});
-
-test('notes: dragging a selection out of the open part up or down opens the whole note so it can be deleted', async () => {
-  const T = ['# Titel', '', 'Första stycket här.', '', 'Andra stycket här.', '', 'Tredje stycket här.', '', 'Fjärde stycket här.'].join('\n');
-  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: T, created: 1, modified: 1 }] } });
-  await tab(page, 'notes');
-  const st = () => page.evaluate(() => ({ live: live && { ...live }, sel: noteText.value.slice(noteText.selectionStart, noteText.selectionEnd) }));
-  await page.locator('#notePreview > p', { hasText: 'Andra' }).click();
-  const b = await page.locator('#liveEd').boundingBox();
-  await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down();
-  await page.mouse.move(b.x + 80, b.y + b.height / 2, { steps: 4 });
-  await page.mouse.move(b.x + 80, b.y + b.height + 60, { steps: 8 });
-  await page.mouse.move(b.x + 80, b.y + b.height + 70, { steps: 4 });
-  await page.mouse.up();
-  const s = await st();
-  assert.equal(s.live && s.live.all, true, 'the whole note is open: ' + JSON.stringify(s));
-  assert.ok(s.sel.length > 'Andra stycket här.'.length - 5, 'the selection grew past the first part: ' + JSON.stringify(s.sel));
-  assert.ok(/Tredje|\n/.test(s.sel), 'it reaches into the next part: ' + JSON.stringify(s.sel));
-  await page.keyboard.press('Delete');
-  const after = await page.evaluate(() => noteText.value);
-  assert.ok(after.length < T.length && !after.includes('Tredje'), 'the selected text was deleted: ' + JSON.stringify(after));
+  await page.click('.note-side [data-act="new-note"]');
+  await page.keyboard.type('/');
+  await page.waitForSelector('.pm-slash:not([hidden])');
+  assert.ok((await page.locator('.pm-slash button').count()) >= 12, 'everything is in the menu');
+  await page.keyboard.type('tab');
+  assert.deepEqual(await page.locator('.pm-slash button').allInnerTexts(), ['▦\nTabell']);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Namn');
+  assert.match(await noteNow(page), /^\| Namn \| Kolumn 2 \| Kolumn 3 \|\n\| --- \| --- \| --- \|\n\|  \|  \|  \|\n\|  \|  \|  \|/);
+  await page.waitForSelector('.pm-tablebar:not([hidden])');
+  await page.click('.pm-tablebar [aria-label="Rad nedanför"]');
+  assert.equal(await page.locator('#noteText tr').count(), 4);
+  // Tab moves to the next cell
+  await page.keyboard.press('Tab'); await page.keyboard.type('Ålder');
+  assert.match(await noteNow(page), /^\| Namn \| Ålder \|/);
+  await page.keyboard.press('Enter'); await page.keyboard.type('Eva');
+  assert.match(await noteNow(page), /\n\|  \| Eva \|  \|\n/, 'Enter goes one row down in the same column');
+  // after the table: / then "check" (Swedish or English words both work)
+  await page.evaluate(() => NE.focus('end'));
+  await page.keyboard.type('/checklista'); await page.keyboard.press('Enter'); await page.keyboard.type('mjölk');
+  assert.match(await noteNow(page), /\n\n- \[ \] mjölk$/);
+  // Esc closes the menu and leaves the / as typed
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await page.keyboard.type('1/2');
+  assert.equal(await page.locator('.pm-slash:not([hidden])').count(), 0, 'a / inside a word is just a /');
+  await page.keyboard.type(' /'); await page.waitForSelector('.pm-slash:not([hidden])'); await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.pm-slash:not([hidden])').count(), 0);
+  assert.match(await noteNow(page), /1\/2 \/$/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -1034,72 +990,92 @@ test('notes: a ```flow block is drawn as a diagram of cards and arrows', async (
     'gold_tele2_dim_service | Abonnemang, person och ansvar', '↓ service_id · 1:*', 'gold_tele2_fact_mobile_usage | <b>x</b> per tjänst', '↓', 'Power BI | Rapportering', '```', '', 'Efter'].join('\n');
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: F, created: 1, modified: 1 }] } });
   await tab(page, 'notes');
-  assert.equal(await page.locator('#notePreview .flow').count(), 1);
-  assert.equal(await page.locator('#notePreview .fl-box').count(), 5);
-  assert.deepEqual(await page.locator('#notePreview .fl-label').allInnerTexts(), ['Tele2 API', 'Gold']);
-  assert.equal(await page.locator('#notePreview .fl-n').count(), 2, 'numbers are large');
-  assert.equal(await page.locator('#notePreview code.fl-t').count(), 2, 'table names are code');
-  assert.equal(await page.locator('#notePreview .fl-arrow').count(), 4, 'two side-by-side arrows, plus two single ones');
-  assert.match(await page.locator('#notePreview .fl-arrow small').innerText(), /service_id · 1:\*/);
-  assert.equal(await page.locator('#notePreview .flow b').count(), 0, 'no HTML gets through');
-  const [a, b] = await page.locator('#notePreview .fl-box').evaluateAll(e => e.slice(0, 2).map(x => x.getBoundingClientRect().top));
+  const box = '#noteText .flow-preview';
+  assert.equal(await page.locator(box + ' .flow').count(), 1);
+  assert.equal(await page.locator(box + ' .fl-box').count(), 5);
+  assert.deepEqual(await page.locator(box + ' .fl-label').allInnerTexts(), ['Tele2 API', 'Gold']);
+  assert.equal(await page.locator(box + ' .fl-n').count(), 2, 'numbers are large');
+  assert.equal(await page.locator(box + ' code.fl-t').count(), 2, 'table names are code');
+  assert.equal(await page.locator(box + ' .fl-arrow').count(), 4, 'two side-by-side arrows, plus two single ones');
+  assert.match(await page.locator(box + ' .fl-arrow small').innerText(), /service_id · 1:\*/);
+  assert.equal(await page.locator(box + ' .flow b').count(), 0, 'no HTML gets through');
+  const [a, b] = await page.locator(box + ' .fl-box').evaluateAll(e => e.slice(0, 2).map(x => x.getBoundingClientRect().top));
   assert.equal(a, b, 'two boxes of one layer sit side by side');
-  await page.locator('#notePreview .flow').screenshot({ path: process.env.FLOW_SHOT || join(os.tmpdir(), 'flow.png') });
+  assert.match(await page.locator('#noteText .code-lang').innerText(), /Diagram/);
+  // the diagram's text is right above it: change it and the drawing follows
+  await page.locator('#noteText pre > code').click({ position: { x: 3, y: 3 } });
+  await page.keyboard.press('Home'); await page.keyboard.type('Box Ny\n');
+  await page.waitForFunction(() => document.querySelectorAll('#noteText .flow-preview .fl-box').length === 6);
+  await page.locator(box + ' .flow').screenshot({ path: process.env.FLOW_SHOT || join(os.tmpdir(), 'flow.png') });
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test('notes toolbar: Diagram, Date and Picture are in the More menu and put their content in the note', async () => {
+test('notes toolbar: Table and Picture are on it; Diagram, Date and Divider are in the More menu and go into the note', async () => {
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: 'Hej', created: 1, modified: 1 }] } });
   await tab(page, 'notes');
-  await page.locator('#notePreview > p').click();
+  await page.locator('#noteText p').click();
   await page.keyboard.press('Control+End');
   await page.click('#noteTools [data-act="note-tools-more"]');
   await page.click('#pop button:has-text("Diagram")');
-  assert.match(await page.evaluate(() => curNote.text), /```flow\n# Lager 1\nRuta A \| detalj\nRuta B \| detalj\n↓\n# Lager 2\nRuta C \| detalj\n```/, 'a diagram skeleton went in');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#notePreview .flow .fl-box').count(), 3, 'and it is drawn as a diagram');
-  await page.locator('#notePreview > p').first().click();
+  assert.match(await noteNow(page), /```flow\n# Lager 1\nRuta A \| detalj\nRuta B \| detalj\n↓\n# Lager 2\nRuta C \| detalj\n```/, 'a diagram skeleton went in');
+  assert.equal(await page.locator('#noteText .flow-preview .fl-box').count(), 3, 'and it is drawn as a diagram');
+  await page.locator('#noteText p').first().click();
   await page.click('#noteTools [data-act="note-tools-more"]');
   await page.click('#pop button:has-text("Datum och tid")');
-  assert.match(await page.evaluate(() => curNote.text), /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, 'the date and time went in');
-  await page.click('#noteTools [data-act="note-tools-more"]');
+  assert.match(await noteNow(page), /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/, 'the date and time went in');
   const chooser = page.waitForEvent('filechooser');
-  await page.click('#pop button:has-text("Bild")');
+  await page.click('#noteTools [data-fmt="picture"]');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
-  await page.waitForFunction(() => /ping-img:/.test(curNote.text));
+  await page.waitForFunction(() => { noteSync(); return /!\[Skärmbild\]\(ping-img:[\w-]+\)/.test(curNote.text); });
+  await page.waitForSelector('#noteText img.nimg');
+  // a picture is resized by dragging its corner; the width is kept in the note
+  const img = await page.locator('#noteText .nimg-box').boundingBox();
+  await page.locator('#noteText .nimg-box').hover();
+  const grip = await page.locator('#noteText .nimg-grip').boundingBox();
+  await page.mouse.move(grip.x + 5, grip.y + 5); await page.mouse.down(); await page.mouse.move(grip.x + 160, grip.y + 5, { steps: 4 }); await page.mouse.up();
+  await page.waitForFunction(() => { noteSync(); return /!\[Skärmbild\|\d{3}\]\(ping-img:/.test(curNote.text); });
+  assert.ok((await page.locator('#noteText img.nimg').boundingBox()).width > img.width + 100);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test('notes: Ctrl+A selects the open part, then everything; margin clicks and quick arrow keys stay in sight', async () => {
-  const T = ['# Titel', '', 'Första stycket här.', '', 'Andra stycket här.', '', 'Tredje stycket här.'].join('\n');
-  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: T, created: 1, modified: 1 }] } });
+test('notes: in a long note the line you write stays in view below the pinned toolbar', async () => {
+  const long = '# Lång\n\n' + Array.from({ length: 80 }, (_, i) => `Stycke ${i + 1}.`).join('\n\n');
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: long, created: 1, modified: 1 }] } });
+  await page.setViewportSize({ width: 1100, height: 700 });
   await tab(page, 'notes');
-  const st = () => page.evaluate(() => ({ live: live && { ...live }, sel: noteText.value.slice(noteText.selectionStart, noteText.selectionEnd), line: lineAt(noteText.selectionStart) }));
-  await page.locator('#notePreview > p', { hasText: 'Andra' }).click();
-  await page.keyboard.press('Control+a');
-  assert.equal((await st()).sel, 'Andra stycket här.', 'first Ctrl+A: just the open part');
-  await page.keyboard.press('Control+a');
-  let s = await st();
-  assert.equal(s.sel, T, 'second Ctrl+A: the whole note');
-  assert.deepEqual(s.live, { a: 0, b: 7, all: true }, 'and all of it is open, so you see what is selected');
-  await page.keyboard.press('Control+z').catch(() => {});
-  await page.keyboard.press('Escape');
-  // a click in the margin just above or below the open text stays in that part
-  await page.locator('#notePreview > p', { hasText: 'Andra' }).click();
-  for (const edge of ['top', 'bottom']) {
-    const b = await page.locator('#liveEd').boundingBox();
-    await page.mouse.click(b.x + 100, edge === 'top' ? b.y + 2 : b.y + b.height - 2);
-    s = await st();
-    assert.equal(s.line, 4, `a click in the ${edge} margin stays on the part's line`);
-    assert.deepEqual(s.live, { a: 4, b: 5 });
-  }
-  // arrow keys straight after typing: the cursor's part opens at once
-  await page.keyboard.type('x'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
-  const v = await page.evaluate(() => { const r = caretRect(), e = liveEd.getBoundingClientRect(); return { line: lineAt(noteText.selectionStart), inside: r.top >= e.top - 1 && r.bottom <= e.bottom + 1 }; });
-  assert.equal(v.line, 6); assert.equal(v.inside, true, 'the cursor is inside the open window');
+  await page.locator('#noteText h1').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Slut');
+  const v = await page.evaluate(() => { const r = NE.caretRect(); return { top: r.top, bottom: r.bottom, head: headH(), vh: innerHeight }; });
+  assert.ok(v.top >= v.head && v.bottom <= v.vh, JSON.stringify(v));
+  await page.keyboard.press('Control+Home');
+  const w = await page.evaluate(() => { const r = NE.caretRect(); return { top: r.top, head: headH() }; });
+  assert.ok(w.top >= w.head - 2, 'the first line is not hidden under the toolbar: ' + JSON.stringify(w));
+  assert.match(await noteNow(page), /Stycke 80\. Slut$/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes: find marks every match, steps through them and selects the one you stop at', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: LIVE_NOTE, created: 1, modified: 1 }] } });
+  await tab(page, 'notes');
+  await page.locator('#noteText h1').click();
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('ring');
+  assert.equal(await page.locator('#noteText .find-hit').count(), 1);
+  assert.match(await page.textContent('#findCount'), /1/);
+  await page.fill('#findInput', 'e');
+  const n = await page.locator('#noteText .find-hit').count();
+  assert.ok(n > 5, 'many matches: ' + n);
+  await page.press('#findInput', 'Enter'); await page.press('#findInput', 'Enter');
+  assert.match(await page.textContent('#findCount'), new RegExp('3 .* ' + n));
+  await page.press('#findInput', 'Escape');
+  assert.equal(await page.isVisible('#findBar'), false);
+  assert.equal(await page.locator('#noteText .find-hit').count(), 0);
+  assert.equal(await page.evaluate(() => NE.selectedText()), 'e', 'the match you stopped at is selected');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -1109,11 +1085,11 @@ test('hunt: a link right after a web address cannot inject attributes; addresses
   const text = 'Hover: https://a.com/[click me](https://b.com/onmouseover=window.PWNED=2//) end\n\n[wiki](https://en.wikipedia.org/wiki/Foo_(bar)) and https://en.wikipedia.org/wiki/Baz_(qux).';
   const { ctx, page, errors } = await open({ seed: { reminders: [{ id: 'f', title: '=HYPERLINK("http://x","y")', notes: '+cmd', due: Date.now() + 3600e3, repeat: 'none', tags: [], fired: false }], notes: [{ id: 'a', text, created: 1, modified: 1 }] } });
   await tab(page, 'notes');
-  const r = await page.evaluate(() => ({ attrs: [...document.querySelectorAll('#notePreview a')].map(a => a.getAttributeNames().join(',')), hrefs: [...document.querySelectorAll('#notePreview a')].map(a => a.getAttribute('href')) }));
+  const r = await page.evaluate(() => ({ attrs: [...document.querySelectorAll('#noteText a')].map(a => a.getAttributeNames().join(',')), hrefs: [...document.querySelectorAll('#noteText a, #noteText .nurl')].map(a => a.getAttribute('href') || a.dataset.href) }));
   for (const names of r.attrs) assert.equal(names, 'href,target,rel', 'only the link attributes we write');
   assert.ok(r.hrefs.includes('https://en.wikipedia.org/wiki/Foo_(bar)'), JSON.stringify(r.hrefs));
   assert.ok(r.hrefs.includes('https://en.wikipedia.org/wiki/Baz_(qux)'), JSON.stringify(r.hrefs));
-  for (const a of await page.locator('#notePreview a').all()) await a.hover();
+  for (const a of await page.locator('#noteText a, #noteText .nurl').all()) await a.hover();
   assert.equal(await page.evaluate(() => window.PWNED), undefined);
   const csv = await page.evaluate(() => { let out = ''; const dl = window.downloadFile; window.downloadFile = (n, c) => { out = c; }; exportCsv(); window.downloadFile = dl; return out; });
   assert.ok(csv.includes(`"'=HYPERLINK(""http://x"",""y"")"`), 'formula cell neutralised: ' + csv.split('\n')[1]);
@@ -1127,7 +1103,7 @@ test('hunt: undo of a deleted note keeps later edits; an emptied note goes to th
   await tab(page, 'notes');
   await page.click('#noteList li[data-id="a"]');
   await page.click('[data-act="del-note"]');
-  await page.evaluate(() => { loadNote(S.notes.find(n => n.id === 'b')); liveFocus(noteText.value.length); });
+  await page.evaluate(() => { loadNote(S.notes.find(n => n.id === 'b')); NE.focus('end'); });
   await page.keyboard.type(' plus edit');
   await page.waitForTimeout(400);
   await page.click('#toastAct');               // Undo the delete
@@ -1135,8 +1111,8 @@ test('hunt: undo of a deleted note keeps later edits; an emptied note goes to th
   assert.ok(!d.notes.find(n => n.id === 'a').trashed, 'A is back');
   assert.equal(d.notes.find(n => n.id === 'b').text, 'Note B plus edit', 'the edit to B is kept');
   // empty B completely and switch away: it goes to the trash with its last saved text
-  await page.evaluate(() => { loadNote(S.notes.find(n => n.id === 'b')); liveFocus(0); });
-  await page.keyboard.press('Control+a'); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+  await page.evaluate(() => { loadNote(S.notes.find(n => n.id === 'b')); NE.focus('start'); });
+  await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
   await page.waitForTimeout(400);
   await page.click('#noteList li[data-id="a"]');
   d = await stored(page);
@@ -1152,24 +1128,26 @@ test('hunt: Markdown: fence info, list numbers, backslash escapes, h5/h6, * * *,
   const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text, created: 1, modified: 1 }] } });
   await tab(page, 'notes');
   const r = await page.evaluate(() => ({
-    code: [...document.querySelectorAll('#notePreview .code .ln')].map(l => l.textContent).join('|'),
-    h1: document.querySelector('#notePreview h1')?.textContent, ol: document.querySelector('#notePreview ol')?.start,
-    p: [...document.querySelectorAll('#notePreview p')].map(p => p.textContent), h5: document.querySelector('#notePreview h5')?.textContent,
-    h6: document.querySelector('#notePreview h6')?.textContent, hr: document.querySelectorAll('#notePreview hr').length, em: document.querySelectorAll('#notePreview p em').length }));
+    code: document.querySelector('#noteText pre code')?.textContent,
+    h1: document.querySelector('#noteText h1')?.textContent, ol: document.querySelector('#noteText ol')?.start,
+    p: [...document.querySelectorAll('#noteText p')].map(p => p.textContent), h5: document.querySelector('#noteText h5')?.textContent,
+    h6: document.querySelector('#noteText h6')?.textContent, hr: document.querySelectorAll('#noteText hr').length, em: document.querySelectorAll('#noteText p em').length,
+    back: (noteSync(), curNote.text) }));
   assert.equal(r.code, 'const x = 1;'); assert.equal(r.h1, 'After');
   assert.equal(r.ol, 3, 'the list starts at 3');
   assert.ok(r.p.includes('*not italic* and a_b'), JSON.stringify(r.p)); assert.equal(r.em, 0, 'escaped stars are not italic');
   assert.equal(r.h5, 'five'); assert.equal(r.h6, 'six'); assert.equal(r.hr, 1);
+  assert.equal(r.back, text, 'opening the note changes nothing in it');
   // find: highlights cover "target", even after letters whose lower case is longer
-  await page.evaluate(() => liveFocus(0));
+  await page.evaluate(() => NE.focus('start'));
   await page.keyboard.press('Control+f'); await page.keyboard.type('target');
-  assert.deepEqual(await page.evaluate(() => findHits.map((p, k) => noteText.value.slice(p, p + findLens[k]))), ['target', 'target']);
+  assert.deepEqual(await page.evaluate(() => NE.findInfo().hits.map(h => NE.view.state.doc.textBetween(h.from, h.to))), ['target', 'target']);
   await page.keyboard.press('Escape');
   // bold on two lines marks each line; italic on **bold** adds italic
-  const fmt = (val, a, b, kind) => page.evaluate(([val, a, b, kind]) => { noteText.value = val; live = null; liveFocus(0); setSel(a, b); applyFmt(kind); return noteText.value; }, [val, a, b, kind]);
-  assert.equal(await fmt('line1\nline2', 0, 11, 'bold'), '**line1**\n**line2**');
-  assert.equal(await fmt('- a\n- b', 0, 7, 'bold'), '- **a**\n- **b**');
-  assert.equal(await fmt('**bold**', 0, 8, 'italic'), '***bold***');
+  const fmt = (val, kind) => page.evaluate(([val, kind]) => { NE.setText(val); NE.selectAll(); applyFmt(kind); noteSync(); return curNote.text; }, [val, kind]);
+  assert.equal(await fmt('line1\n\nline2', 'bold'), '**line1**\n\n**line2**');
+  assert.equal(await fmt('- a\n- b', 'bold'), '- **a**\n- **b**');
+  assert.equal(await fmt('**bold**', 'italic'), '**_bold_**');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
