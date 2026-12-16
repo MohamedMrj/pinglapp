@@ -11,7 +11,7 @@ import os from 'node:os';
 import { chromium } from 'playwright-core';
 import { FAKE, FakeServer } from './fake-supabase.mjs';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const ROOT = process.env.PING_ROOT || fileURLToPath(new URL('..', import.meta.url));   // PING_ROOT: test a build (dist/pwa) instead
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 let server, base, browser;

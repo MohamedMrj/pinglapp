@@ -1,0 +1,20 @@
+{
+  "name": "pinglapp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pinglapp: reminders, notes and a whiteboard. Build tooling only; the app itself has no runtime dependencies.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "build:min": "node build.mjs --minify",
+    "validate": "node build.mjs --validate",
+    "test": "npm --prefix tests test",
+    "test:unit": "npm --prefix tests run test:unit",
+    "test:dist": "node build.mjs && node build-test.mjs",
+    "serve": "npm --prefix tests run serve"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
