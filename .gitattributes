@@ -1,1 +1,2 @@
 packs/*.js -text
+vendor/* -text

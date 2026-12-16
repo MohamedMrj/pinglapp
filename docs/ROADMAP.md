@@ -57,10 +57,14 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
 - Note: "download packs for offline" needs no button. `sw.js` caches every pack bundle at install (about 150 KB in total), so all packs already work offline after the first visit. The portable file has them all embedded.
 - 2026-12-16: M13: probability trees (`math.tree`). Indented text with fractions, decimals, percentages and `?` for the rest; exact products; a sum check with warnings by line; marked events added up; fractions, decimals or percent. Tag `wb-m13-tree`.
 - Next: roles and capabilities with server-side enforcement (this needs the owner's approval for the Supabase changes), then the deferred bug hunt.
-- Known limit: poll votes are last-write-wins, so two clicks in the same instant can lose one vote. If polls need to be exact, give each voter their own field, or count votes on the server.
+- 2026-12-16: M14, the deferred bug hunt (phase 1), for the three known issues:
+  - Saving on close: a board with unsaved changes is also copied, synchronously, into a journal in localStorage when the page closes or is hidden, and the next start puts it in the database if it is newer than the stored board and wasn't deleted. Boards over 1 MB get no copy, and journals are the first thing dropped when storage is full, so the notes always come first. Text typed in a note or text box is now saved while typing, not only when the editor closes.
+  - Polls (and every settings button): a guest's press is sent as `press` and done by the host on its own copy, then sent to everyone, so votes at the same moment all count. "Undo my vote" takes back your own last vote (`lastBy`, at most 200 people).
+  - No CDNs: PeerJS 1.5.5 and supabase-js 2.119.0 are vendored in `vendor/` (byte-identical to the npm files and the SRI hashes, licences included). The portable file embeds PeerJS with its licence; accounts are off on `file://`, so it leaves out supabase-js. The build fails on a CDN address or a hash mismatch. jsDelivr is removed from the privacy page.
+  - Tests: per-person undo and `lastBy` checks; browser tests for a close where the database write never finishes, three people voting at once, and both libraries loading from this site only. The vote and journal tests were checked to fail without the fixes. Tag `wb-m14-bughunt`.
+- Not done, owner's call: the hand test on real devices with real PeerJS (all browser tests use the local stand-in) before merging to `main`.
 - Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.
 
-## Known issues to look at in the bug hunt (found while building, not fixed yet)
+## Known issues to look at in the bug hunt (found while building)
 
-- Board saving on close: `pagehide` calls `wbSaveNow()`, which writes asynchronously (`kv.set`); a change made in the last moment before the tab closes may not be stored. Consider a synchronous fallback (e.g. localStorage journal) or saving sooner.
-- PeerJS is loaded from a CDN (jsDelivr, with SRI). The owner's rule is "no CDNs": vendor it into the build.
+All three were fixed in M14 (see the status log).

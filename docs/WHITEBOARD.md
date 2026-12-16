@@ -146,9 +146,12 @@ Kinds can have `button` fields (they store nothing; the kind's `change(it, key)`
   clock" is on, the current item is highlighted with the minutes left, and past items are greyed out.
 - Decisions & actions (`meet.actions`): `Decision:`/`Beslut:` lines, actions written as `Owner: task, date`, and `[x]` when done. It
   counts the open actions. Late actions are red with ⚠, and actions due today are orange.
-- Quick poll (`meet.poll`): fist of five, yes/no/unsure, or a 1–5 scale. There is one button per answer, plus "Undo vote" for the
-  last vote and "Clear". Results can be hidden while people vote. The counts are stored on the board. If two people click in the
-  same instant, the last save wins and one vote can be lost; this is fine for a show of hands, but it is not a secret ballot.
+- Quick poll (`meet.poll`): fist of five, yes/no/unsure, or a 1–5 scale. There is one button per answer, plus "Undo my vote" and
+  "Clear". Results can be hidden while people vote. The counts are stored on the board. In a shared board the host counts every
+  click: a guest's click is done on the host's copy and the result goes to everyone, so no vote is lost when people click at the
+  same moment. "Undo my vote" takes back your own last vote (the card remembers the last vote of up to 200 people). One device can
+  click many times, for a show of hands in the room, so it is not a secret ballot.
+  This applies to every settings button (such as "Pick one" or "Next month"): a guest's press is done by the host.
 
 ## Customising tools and workspaces
 

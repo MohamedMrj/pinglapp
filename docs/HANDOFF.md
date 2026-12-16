@@ -5,8 +5,8 @@ State as of 2026-12-16. Read this first, then `docs/ROADMAP.md` (decisions, mile
 ## Where things stand
 
 - Repo: `c:\Users\nrk37877\Desktop\pinglapp\pinglapp`, branch `feature/whiteboard-packs`.
-- Working tree is clean. The last commit is `710de21` (M13).
-- **Nothing after `4f1c57a` is pushed.** The owner pushes; never push yourself.
+- The last commit is M14, the bug hunt (tag `wb-m14-bughunt`).
+- The owner pushed everything up to `24f5efc`. M14 is not pushed. The owner pushes; never push yourself.
 
 | Milestone | Commit | Tag | Content |
 |---|---|---|---|
@@ -16,8 +16,9 @@ State as of 2026-12-16. Read this first, then `docs/ROADMAP.md` (decisions, mile
 | M11 | `7c9fbc2` | `wb-m11-construct` | Text-based geometry with draggable points |
 | M12 | `7a8576b` | `wb-m12-stats` | Statistics card: measures, box plot, histogram, bars, dots |
 | M13 | `710de21` | `wb-m13-tree` | Probability trees with exact products and marked events |
+| M14 | see `git log` | `wb-m14-bughunt` | Bug hunt: board journal on close, host-counted poll votes, vendored libraries |
 
-The last full build-test was green: 754 unit tests, 167 portable E2E, 169 minified E2E.
+The last full build-test was green: 755 unit tests, 170 portable E2E, 172 minified E2E (M14).
 
 ## What the app is
 
@@ -29,14 +30,16 @@ Pinglapp is a Swedish/English PWA for reminders, notes and a whiteboard ("Tavla"
 
 ## Next steps (owner must choose)
 
-The last question to the owner had no answer yet: approve the roles work, or do something else first?
+The owner asked whether the branch is ready to merge to `main` (merging deploys to production through GitHub Pages). The answer given: after the bug hunt (now done), it still needs a hand test on real devices before merging:
+- live sharing with real PeerJS between two networks, one of them a phone (every browser test uses the local stand-in);
+- an account syncing a board that holds pack objects;
+- the privacy page change (jsDelivr removed) going live together with `vendor/`.
+
+`main` has no commits of its own, so the merge is a fast-forward. The owner merges and pushes.
 
 1. **Roles and capabilities** (owner/editor/viewer, enforced server-side). This changes the Supabase database. **Explicit owner approval is required, plus a backup and tests on a copy, before touching production.** Preserve RLS and keep service-role keys out of the client.
-2. **The deferred bug hunt.** The owner postponed it ("some other time"), so don't start it unasked. Known items:
-   - the async save on `pagehide` may not finish;
-   - vendor PeerJS instead of loading it from jsDelivr (no CDNs is a standing rule);
-   - polls are last-write-wins.
-3. More maths tools, if the owner wants them.
+2. More maths tools, if the owner wants them.
+3. Cloudflare Turnstile is still loaded from Cloudflare: it can't be pinned or vendored. It is a service, not a CDN copy of a library.
 4. Smaller open points:
    - confirm with the owner that the app's own TeX engine is used instead of KaTeX;
    - licence notices;
@@ -65,7 +68,10 @@ The last question to the owner had no answer yet: approve the roles work, or do 
 - **Build:**
   - `node build-packs.mjs` writes `packs/*.js`; `--check` verifies they are up to date.
   - `node build.mjs` writes `dist/pwa` and `dist/portable/pinglapp.html`.
-  - `sw.js` uses cache `ping-v8` and precaches all pack bundles.
+  - `sw.js` uses cache `ping-v8` and precaches all pack bundles. The `vendor/` files are cached when first used.
+  - Vendored libraries are in `vendor/` (see `vendor/README.md`). `build.mjs` fails on a CDN address or an SRI mismatch.
+- **Board journal:** `wbFlush` (on `pagehide`/hidden) copies an unsaved board into localStorage under `ping.wbj.<id>`; `wbRecoverJournals` puts it in the database at start.
+- **Settings buttons in a shared board:** a guest sends `{k:'press', id, key}`, and `wbHostPress` does it on the host's copy. `setField(it, key, value, who)` passes `who` to `change()`.
   - See `docs/BUILD.md`.
 
 ## How to test

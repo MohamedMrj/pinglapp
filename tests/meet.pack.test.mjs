@@ -94,5 +94,22 @@ describe('quick poll', () => {
     assert.ok(h.includes('4 votes') && h.filter(s => s === '?').length === 6 && !h.includes('2'));
     assert.ok(texts('meet.poll', { mode: 'yesno', counts: [1] }, { locale: 'sv' }).includes('👍 Ja'));
   });
-  test('validity', () => { for (const d of [{ mode: 'x' }, { counts: [1, 2, 3, 4, 5, 6, 7] }, { counts: [-1] }, { counts: [1e9] }, { last: 6 }]) assert.ok(!reg.validObj(make('meet.poll', d)), JSON.stringify(d)); });
+  test('each person undoes their own vote, not whoever voted last; votes from several people all count', () => {
+    const as = (it, k, cid) => reg.setField(it, k, true, { cid });
+    let it = as(as(as(make('meet.poll', {}), 'b5', 'anna'), 'b1', 'bo'), 'b3', 'bo');
+    assert.deepEqual(it.data.counts, [0, 1, 0, 1, 0, 1]);
+    it = as(it, 'undo', 'anna'); assert.deepEqual(it.data.counts, [0, 1, 0, 1, 0, 0], 'Anna\'s vote goes, not Bo\'s later one');
+    it = as(it, 'undo', 'anna'); assert.deepEqual(it.data.counts, [0, 1, 0, 1, 0, 0], 'nothing more of Anna\'s to undo');
+    assert.deepEqual(it.data.lastBy, { bo: 3 });
+    it = as(it, 'undo', 'bo'); assert.deepEqual(it.data.counts, [0, 1, 0, 0, 0, 0]); assert.equal(it.data.lastBy, undefined);
+    it = as(as(it, 'b2', 'cid'), 'reset', 'bo'); assert.equal(it.data.lastBy, undefined); assert.deepEqual(it.data.counts, [0, 0, 0, 0, 0, 0]);
+    // a card from before lastBy: undo falls back to the card's last vote
+    it = as(make('meet.poll', { counts: [0, 0, 1, 0, 0, 0], last: 2 }), 'undo', 'anna'); assert.deepEqual(it.data.counts, [0, 0, 0, 0, 0, 0]);
+    // at most 200 voters are remembered; the oldest go first
+    it = make('meet.poll', {});
+    for (let i = 0; i < 205; i++) it = as(it, 'b1', 'p' + i + 'x');
+    assert.equal(Object.keys(it.data.lastBy).length, 200); assert.ok(!('p0x' in it.data.lastBy) && 'p204x' in it.data.lastBy);
+    assert.equal(it.data.counts[1], 205);
+  });
+  test('validity', () => { for (const d of [{ mode: 'x' }, { counts: [1, 2, 3, 4, 5, 6, 7] }, { counts: [-1] }, { counts: [1e9] }, { last: 6 }, { lastBy: [] }, { lastBy: { a: 6 } }, { lastBy: { a: 1.5 } }, { lastBy: { ['x'.repeat(65)]: 1 } }]) assert.ok(!reg.validObj(make('meet.poll', d)), JSON.stringify(d)); });
 });

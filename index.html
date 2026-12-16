@@ -3917,10 +3917,15 @@ function trimHistories() {
   for (const n of S.notes) if (Array.isArray(n.history) && n.history.length > 2) { n.history.splice(0, Math.ceil(n.history.length / 2)); trimmed = true; }
   return trimmed;
 }
+// The board journal (see wbFlush): copies of boards kept in localStorage while the page closes. They are the first
+// thing to go when storage is full: the notes and reminders always come first.
+const WB_JOURNAL = 'ping.wbj.';
+function wbJournalKeys() { try { return Object.keys(localStorage).filter(k => k.startsWith(WB_JOURNAL)); } catch (e) { return []; } }
+function wbJournalClear() { for (const k of wbJournalKeys()) { try { localStorage.removeItem(k); } catch (e) { } } }
 function writeLocal() {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { localStorage.setItem(KEY, JSON.stringify(S)); return null; }
-    catch (e) { if (!isQuota(e) || !trimHistories()) return e; }
+    catch (e) { if (!isQuota(e)) return e; if (wbJournalKeys().length) { wbJournalClear(); continue; } if (!trimHistories()) return e; }
   }
   try { localStorage.setItem(KEY, JSON.stringify(S)); return null; } catch (e) { return e; }
 }
@@ -6484,7 +6489,7 @@ const WB_NOTE = ['#fff3a3', '#ffd1e1', '#c9f2c7', '#cfe5ff', '#ffd8a8', '#e5d4ff
 const WB_PEOPLE = ['#e03131', '#1971c2', '#2f9e44', '#9c36b5', '#f08c00', '#0c8599', '#d6336c', '#5c940d'];
 const WB_SIZES = [2, 4, 8];
 const WB_LIVE_MS = 35;                                   // how often changes in progress and pointers are sent
-const PEERJS = { src: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', sri: 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu' };
+const PEERJS = { src: 'vendor/peerjs-1.5.5.min.js', sri: 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu' };
 const PING_HOME = 'https://pinglapp.com/';
 const wbStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } return null; };
 const wbSession = k => { try { let v = sessionStorage.getItem(k); if (!v) { v = Board.rid(12); sessionStorage.setItem(k, v); } return v; } catch (e) { return Board.rid(12); } };
@@ -6984,6 +6989,7 @@ $('wbEdit').addEventListener('input', () => {
   it.text = $('wbEdit').value;
   if (it.type === 'text') wbMeasureText(it);
   wbPlaceEditor(); wbLive([it.id]); wbDraw();
+  if (it.type !== 'text' || it.text.trim()) { wb.board.modified = Date.now(); wbSaveSoon(); }   // an empty text goes when editing ends
 });
 $('wbEdit').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('wbEdit')) wbFinishEdit(); }, 0));
 function wbFinishEdit(cancel) {
@@ -7639,9 +7645,13 @@ $('wbStyle').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-fbtn]'); if (!b) return;
   const id = [...wb.sel][0], it = id && wbItems()[id], P = wbPacks();
   if (!it || it.type !== 'obj' || it.locked || !wbEditable(it) || !P) return;
-  const next = P.setField(it, b.dataset.wbFbtn, true); if (!next) return;
-  if (((P.kind(it.kind) || {}).fitKeys || []).includes(b.dataset.wbFbtn)) wbFitObj(it, next);
-  wbItems()[id] = next; wbLive([id]); wbCommit({ [id]: it }); wbDraw(); wbRenderStyle();
+  const key = b.dataset.wbFbtn, next = P.setField(it, key, true, { cid: wb.me.cid }); if (!next) return;
+  if (((P.kind(it.kind) || {}).fitKeys || []).includes(key)) wbFitObj(it, next);
+  wbItems()[id] = next;
+  // A guest only asks: the host presses the button on its own copy (see wbHostPress) and sends the result to everyone.
+  // Until then the guest sees its own result.
+  if (wbGuest()) { if (wb.net) wb.net.send({ k: 'press', id, key }); wbDraw(); wbRenderStyle(); return; }
+  wbLive([id]); wbCommit({ [id]: it }); wbDraw(); wbRenderStyle();
 });
 $('wbStyle').addEventListener('change', e => { const el = e.target.closest('[data-wb-field]'); if (el) wbFieldInput(el, true); });
 $('wbStyle').addEventListener('focusout', e => { const el = e.target.closest('[data-wb-field]'); if (el && wb.fieldEdit && el.type !== 'checkbox' && el.tagName !== 'SELECT') wbFieldInput(el, true); });
@@ -7822,10 +7832,14 @@ function wbSaveSoon() {
   clearTimeout(wb.saveTimer);
   wb.saveTimer = setTimeout(wbSaveNow, 400);
 }
+// Boards with a journal copy waiting (see wbFlush) and its time: the copy goes once the database has that version.
+const wbJournaled = new Map();
+function wbJournalDrop(id) { wbJournaled.delete(id); try { localStorage.removeItem(WB_JOURNAL + id); } catch (e) { } }
 async function wbSaveNow() {
   clearTimeout(wb.saveTimer); wb.saveTimer = null;
   const b = wb.board; if (!b || wbGuest()) return;
-  try { await kv.set('board-' + b.id, JSON.stringify(b)); }
+  const mod = b.modified;
+  try { await kv.set('board-' + b.id, JSON.stringify(b)); if (wbJournaled.has(b.id) && mod >= wbJournaled.get(b.id)) wbJournalDrop(b.id); }
   catch (e) { toast(t('wbSaveFailed', e.message || String(e))); return; }
   cloudSchedule();
   const entry = wb.list.find(x => x.id === b.id), info = { id: b.id, title: b.title, modified: b.modified, n: Object.keys(b.items).length };
@@ -7871,7 +7885,7 @@ async function wbDeleteBoard(id) {
   if (!confirm(t('wbConfirmDelete', (entry && entry.title) || t('wbUntitled')))) return;
   if (wb.board && wb.board.id === id && wbHosting()) wbStopSharing();
   const txt = await kv.get('board-' + id);
-  await kv.del('board-' + id);
+  await kv.del('board-' + id); wbJournalDrop(id);
   boardBuried(id);                                // so the deletion reaches the account's other devices
   if (wb.board && wb.board.id === id) { wb.board = null; }
   await wbLoadList();
@@ -7884,6 +7898,7 @@ async function wbDeleteBoard(id) {
   });
 }
 async function wbAllBoards() {
+  await wbRecovered;
   await wbSaveNow();
   const out = [];
   try { for (const k of (await kv.keys()).map(String).filter(k => k.startsWith('board-'))) { try { out.push(JSON.parse(await kv.get(k))); } catch (e) { } } } catch (e) { }
@@ -7984,7 +7999,9 @@ let peerLib = null;
 function loadPeer() {
   return peerLib ||= new Promise((res, rej) => {
     if (window.Peer) return res(window.Peer);
-    const s = document.createElement('script');
+    // served from vendor/ (see vendor/README.md); the portable file has it embedded as text
+    const s = document.createElement('script'), emb = document.querySelector('script[type="text/ping-lib"][data-lib="peerjs"]');
+    if (emb) { s.textContent = emb.textContent; document.head.appendChild(s); s.remove(); return window.Peer ? res(window.Peer) : rej(new Error('PeerJS')); }
     s.src = PEERJS.src; s.integrity = PEERJS.sri; s.crossOrigin = 'anonymous';
     s.onload = () => window.Peer ? res(window.Peer) : rej(new Error('PeerJS'));
     s.onerror = () => { peerLib = null; s.remove(); rej(Object.assign(new Error('load'), { type: 'load' })); };
@@ -8144,6 +8161,21 @@ function wbOnHostMsg(pid, m) {
   else if (m.k === 'cur' && Number.isFinite(m.x) && Number.isFinite(m.y)) { wbSetCursor(pid, m.x, m.y, p.name, p.color); wb.net.all({ k: 'cur', id: pid, x: m.x, y: m.y }, pid); }
   else if (m.k === 'laser' && wb.perms.laser && Array.isArray(m.pts)) { const pts = m.pts.slice(0, 200).filter(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])); wbLaserIn(pid, pts); wb.net.all({ k: 'laser', id: pid, pts }, pid); }
   else if (m.k === 'vote') wbApplyVote(p.cid, m.id, m.d);
+  else if (m.k === 'press') wbHostPress(p, m.id, m.key);
+}
+// A guest pressed a settings button (a poll vote, "Pick one", "Next month"). The host does it on its current copy and
+// sends the result to everyone, the guest too. Presses are done one at a time, so two people voting at the same
+// moment both count: sending the guest's whole changed card would let one vote overwrite the other.
+function wbHostPress(p, id, key) {
+  const it = typeof id === 'string' && Object.hasOwn(wbItems(), id) ? wbItems()[id] : null, P = wbPacks();
+  if (!it || it.type !== 'obj' || !P || typeof key !== 'string' || !P.visibleFields(it).some(f => f.key === key && f.type === 'button')) return;
+  const next = P.setField(it, key, true, { cid: p.cid });
+  if (next && ((P.kind(it.kind) || {}).fitKeys || []).includes(key)) wbFitObj(it, next);
+  const a = next && Board.accept(wb.board, { t: 'put', item: next }, { cid: p.cid, canEdit: p.canEdit }, wb.perms);
+  if (!a) { wb.net.send(p.pid, { k: 'fix', items: { [id]: it } }); return; }
+  Board.apply(wb.board, [a]);
+  wb.net.all({ k: 'ops', ops: [a] });
+  wbChanged();
 }
 function wbHostOps(p, ops) {
   if (!Array.isArray(ops)) return;
@@ -8573,6 +8605,7 @@ async function wbShow() {
   if (wbStore('ping.wbSide') === '0') $('wb').classList.add('side-hidden');
   if (!wbStarted && !wbGuest()) {
     wbStarted = true;
+    await wbRecovered;
     await wbLoadList();
     const last = wbStore('ping.wbLast');
     if (wb.list.some(b => b.id === last)) await wbOpen(last);
@@ -8583,7 +8616,39 @@ async function wbShow() {
   requestAnimationFrame(() => { wbDraw(); stage.focus({ preventScroll: true }); });
 }
 if ('ResizeObserver' in window) new ResizeObserver(() => { wbDraw(); if (wb.editing) wbPlaceEditor(); }).observe(stage);
-addEventListener('pagehide', () => { if (wbHosting()) try { wb.net.all({ k: 'end' }); } catch (e) { } if (wb.saveTimer) wbSaveNow(); });
+// Closing the page: a database (IndexedDB) write started now may not finish before the tab is gone. So a board with
+// unsaved changes is also copied, synchronously, into a journal in localStorage, and the next start puts the copy in
+// the database if it is newer than what is there. Boards over 1 MB (pictures) get no copy: the notes need the room.
+// Hiding the page does the same, since a phone may close a hidden page without telling it.
+const WB_JOURNAL_MAX = 1e6;
+function wbFlush() {
+  const b = wb.board;
+  if (!wb.saveTimer || !b || wbGuest()) return;
+  try { const txt = JSON.stringify(b); if (txt.length <= WB_JOURNAL_MAX) { localStorage.setItem(WB_JOURNAL + b.id, txt); wbJournaled.set(b.id, b.modified); } } catch (e) { }
+  wbSaveNow();
+}
+addEventListener('pagehide', () => { if (wbHosting()) try { wb.net.all({ k: 'end' }); } catch (e) { } wbFlush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) wbFlush(); });
+// At start: journal copies left by a page that closed before its board reached the database. A copy is used only if
+// it is newer than the stored board and the board wasn't deleted; then it is removed. If the database can't be
+// written, the copy stays for the next start.
+async function wbRecoverJournals() {
+  let changed = false;
+  for (const k of wbJournalKeys()) {
+    const id = k.slice(WB_JOURNAL.length);
+    let txt = null, j = null;
+    try { txt = localStorage.getItem(k); j = JSON.parse(txt); } catch (e) { }
+    try {
+      if (j && typeof j === 'object' && j.id === id && Number.isFinite(j.modified)) {
+        let cur = null; try { cur = JSON.parse(await kv.get('board-' + id)); } catch (e) { }
+        if (!boardTombs()[id] && !(cur && cur.modified >= j.modified)) { await kv.set('board-' + id, txt); changed = true; }
+      }
+      localStorage.removeItem(k);
+    } catch (e) { }
+  }
+  if (changed) cloudSchedule();
+}
+const wbRecovered = wbRecoverJournals();
 addEventListener('hashchange', () => { if (/^#wb=[a-z0-9]{12,40}$/.test(location.hash)) location.reload(); });
 const wbGuestRoom = (location.hash.match(/^#wb=([a-z0-9]{12,40})$/) || [])[1] || null;
 
@@ -9201,7 +9266,7 @@ var ACCT_PROJECTS = {
   staging: { url: 'https://bdvoxzkozkrxefpwuzkr.supabase.co', key: 'sb_publishable_aVOkMdJBJ-t0WtCkoMSaGg_cP2pMALL', turnstile: '0x4AAAAAAGSVtRIpaYSiFBa5', vapid: 'BN-y54nS8yBeHlAPgwhTKPcx7XDh_3wE8ne5QgBV0GZVpP1GYNL6Pn0JNHUfRuRlP7n3dZTVdDefLM3P2aVj0-8' },
   prod: { url: 'https://qezhjjcxarugwgqahlik.supabase.co', key: 'sb_publishable_KBPMUAUlNAoyp38KymNQRQ_4M1ljFau', turnstile: '0x4AAAAAAGSVtRIpaYSiFBa5', vapid: 'BGTthZGlcYCcdYapPwdWf1GKIBXLO5fEoGCv4nt1kFgELTWIGNhSTX3EY6UWFsfxAbx1z6EmgIyGNfWU-WIJGBQ' },
 };
-var ACCT_LIB = { src: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js', sri: 'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O' };
+var ACCT_LIB = { src: 'vendor/supabase-js-2.119.0.js', sri: 'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O' };
 var ACCT_STORE = 'pinglapp.auth';                 // where supabase-js keeps the session in localStorage
 var ACCT_UNAME = /^[a-z0-9_]{3,20}$/;
 var acct = { project: null, client: null, loading: null, session: null, profile: undefined, priv: null, view: 'signin', providers: null, back: null };
@@ -10592,6 +10657,7 @@ async function cloudReplaceHere() {
   if (wbHosting()) wbStopSharing();
   try { for (const k of (await kv.keys()).map(String)) if (k.startsWith('board-')) await kv.del(k); } catch (e) { }
   try { localStorage.removeItem(BOARD_TOMBS); } catch (e) { }
+  wbJournalClear(); wbJournaled.clear();
   clearTimeout(wb.saveTimer); wb.saveTimer = null; wb.board = null; wbStarted = false;
   await wbLoadList();
   if (currentTab() === 'board') await wbShow();
@@ -10698,7 +10764,7 @@ async function cloudBoards(c, uid) {
     cs.known.boards[r.id] = r.updated; cs.boardFiles[r.id] = r.data.file; changed.add(r.id);
   }
   for (const r of plan.drop) {
-    await kv.del('board-' + r.id);
+    await kv.del('board-' + r.id); wbJournalDrop(r.id);
     cs.known.boards[r.id] = -r.updated; delete cs.boardFiles[r.id]; changed.add(r.id);
   }
   for (const r of rows) {                         // nothing to do, but now known: equal here, or deleted everywhere
@@ -11043,6 +11109,7 @@ async function cloudWipeHere() {
   S = normalize({ settings: keep }); rebase();
   writeLocal();
   for (const k of [CLOUD_STORE, BOARD_TOMBS, 'ping.wbLast']) { try { localStorage.removeItem(k); } catch (e) { } }
+  wbJournalClear();
   location.reload();
 }
 

@@ -110,13 +110,15 @@ const actionsKind = {
 
 // ---------------------------------------------------------------- poll
 // Fist of five (0-5 fingers), yes/no/unsure, or a 1-5 scale. Everyone with edit rights can click; the counts are stored on the board.
+// In a shared board the host counts every click (a guest's click is done on the host's copy), so no vote is lost.
+// lastBy remembers each person's last vote, so "Undo my vote" takes back your own vote, not whoever voted last.
 export const POLL = {
   fist: { n: 6, labels: ['✊ 0', '☝ 1', '✌ 2', '3', '4', '🖐 5'] },
   yesno: { n: 3, labels: { en: ['👍 Yes', '👎 No', '🤷 Unsure'], sv: ['👍 Ja', '👎 Nej', '🤷 Osäker'] } },
   scale: { n: 5, labels: ['1', '2', '3', '4', '5'] },
 };
 const pollLabels = (mode, l) => { const p = POLL[mode] || POLL.fist; return Array.isArray(p.labels) ? p.labels : p.labels[l]; };
-const MAX_VOTES = 9999;
+const MAX_VOTES = 9999, MAX_VOTERS = 200;
 const voteFields = [];
 for (const mode of Object.keys(POLL)) for (let i = 0; i < POLL[mode].n; i++) {
   voteFields.push({ row: 1, key: 'b' + i, type: 'button', when: { mode: [mode] }, label: L(pollLabels(mode, 'en')[i], pollLabels(mode, 'sv')[i]) });
@@ -129,17 +131,28 @@ const pollKind = {
     { row: 0, key: 'mode', type: 'select', options: Object.keys(POLL), labels: { en: { fist: 'Fist of five', yesno: 'Yes / no', scale: 'Scale 1-5' }, sv: { fist: 'Fem fingrar', yesno: 'Ja / nej', scale: 'Skala 1-5' } }, label: L('Kind', 'Typ') },
     { row: 0, key: 'hide', type: 'bool', label: L('Hide results', 'Dölj resultat') },
     ...voteFields,
-    { row: 1, key: 'undo', type: 'button', label: L('Undo vote', 'Ångra röst') },
+    { row: 1, key: 'undo', type: 'button', label: L('Undo my vote', 'Ångra min röst') },
     { row: 1, key: 'reset', type: 'button', label: L('Clear', 'Nollställ') },
   ],
   validate: d => (d.question == null || str(d.question, 140)) && (d.mode == null || d.mode in POLL) && bool(d.hide) &&
-    (d.counts == null || (Array.isArray(d.counts) && d.counts.length <= 6 && d.counts.every(n => intIn(n, 0, MAX_VOTES)))) && (d.last == null || intIn(d.last, 0, 5)),
-  change(it, key) {
+    (d.counts == null || (Array.isArray(d.counts) && d.counts.length <= 6 && d.counts.every(n => intIn(n, 0, MAX_VOTES)))) && (d.last == null || intIn(d.last, 0, 5)) &&
+    (d.lastBy == null || (typeof d.lastBy === 'object' && !Array.isArray(d.lastBy) && Object.keys(d.lastBy).length <= MAX_VOTERS && Object.entries(d.lastBy).every(([k, v]) => k.length <= 64 && Number.isInteger(v) && v >= 0 && v <= 5))),
+  change(it, key, who) {
     const d = it.data, n = (POLL[d.mode] || POLL.fist).n, counts = Array.from({ length: 6 }, (_, i) => (i < n && Number.isInteger((d.counts || [])[i]) ? d.counts[i] : 0));
-    if (key === 'mode' || key === 'reset') { d.counts = new Array(6).fill(0); delete d.last; return; }
-    if (key === 'undo') { if (d.last != null && counts[d.last] > 0) counts[d.last]--; delete d.last; d.counts = counts; return; }
+    const me = who && typeof who.cid === 'string' && who.cid && who.cid.length <= 64 ? who.cid : null;
+    const by = Object.assign({}, d.lastBy && typeof d.lastBy === 'object' ? d.lastBy : null);
+    const keep = () => { if (Object.keys(by).length) d.lastBy = by; else delete d.lastBy; };
+    if (key === 'mode' || key === 'reset') { d.counts = new Array(6).fill(0); delete d.last; delete d.lastBy; return; }
+    if (key === 'undo') {
+      // your own last vote; a card from before lastBy (or a click with no person) uses the card's last vote
+      const i = me && d.lastBy ? by[me] : d.last;
+      if (Number.isInteger(i) && counts[i] > 0) counts[i]--;
+      if (me) delete by[me];
+      delete d.last; d.counts = counts; keep(); return;
+    }
     const m = /^b([0-5])$/.exec(key); if (!m || +m[1] >= n) return;
     counts[+m[1]] = Math.min(MAX_VOTES, counts[+m[1]] + 1); d.counts = counts; d.last = +m[1];
+    if (me) { delete by[me]; by[me] = +m[1]; const ks = Object.keys(by); for (const k of ks.slice(0, Math.max(0, ks.length - MAX_VOTERS))) delete by[k]; keep(); }
   },
   draw(c, it, ctx) {
     card(c, it, ctx);

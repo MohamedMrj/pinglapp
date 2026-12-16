@@ -364,3 +364,71 @@ test('export as PNG downloads a picture of the whole board', async () => {
   assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
   await s.ctx.close();
 });
+
+test('a change made just before the tab closes survives, even if the database write never finishes', async () => {
+  const s = await session(), h = s.host;
+  await h.keyboard.press('s'); await h.mouse.click(...await canvasPt(h, 500, 300));
+  await h.keyboard.type('First');
+  await h.waitForFunction(() => !wb.saveTimer && wb.editing);   // typing is saved while the editor is still open
+  await h.waitForTimeout(150);
+  assert.ok(await h.evaluate(async () => Object.values(JSON.parse(await kv.get('board-' + wb.board.id)).items).some(i => i.text === 'First')));
+  // the database stops answering, as when a tab is killed mid-write; then the page closes
+  await h.evaluate(() => { kv.set = () => new Promise(() => { }); });
+  await h.keyboard.type(' and last');
+  await h.evaluate(() => dispatchEvent(new Event('pagehide')));
+  const id = await h.evaluate(() => wb.board.id);
+  assert.match(await h.evaluate(id => localStorage.getItem('ping.wbj.' + id), id), /First and last/, 'the journal has the last change');
+  await h.reload();
+  await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length);
+  assert.deepEqual((await items(h)).map(i => i.text), ['First and last']);
+  assert.equal(await h.evaluate(id => localStorage.getItem('ping.wbj.' + id), id), null, 'the journal is gone once used');
+  // an older journal never replaces a newer board
+  await h.evaluate(id => localStorage.setItem('ping.wbj.' + id, JSON.stringify(Object.assign({}, wb.board, { modified: 1, items: {} }))), id);
+  await h.reload(); await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length);
+  assert.deepEqual((await items(h)).map(i => i.text), ['First and last']);
+  assert.equal(await h.evaluate(id => localStorage.getItem('ping.wbj.' + id), id), null);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('poll: two guests and the host voting at the same moment all count, and each undoes only their own vote', async () => {
+  const s = await session(), h = s.host;
+  await h.evaluate(async () => { await wbLoadPack('meet'); const it = wbPacks().create('meet.poll', 400, 300, 'poll1'); wb.board.items[it.id] = it; wbChanged(); });
+  const room = await share(h);
+  const g1 = await joinAs(s, room, 'Anna'), g2 = await joinAs(s, room, 'Bo');
+  for (const p of [h, g1, g2]) {
+    await p.waitForFunction(() => wb.board && wb.board.items.poll1);
+    await p.evaluate(async () => { await wbLoadPack('meet'); wb.sel = new Set(['poll1']); wbRenderStyle(); });
+    await p.waitForSelector('[data-wb-fbtn="b5"]');
+  }
+  const burst = (p, key, n) => p.evaluate(([key, n]) => { for (let i = 0; i < n; i++) document.querySelector(`[data-wb-fbtn="${key}"]`).click(); }, [key, n]);
+  await Promise.all([burst(g1, 'b5', 15), burst(g2, 'b1', 15), burst(h, 'b3', 5)]);
+  const counts = p => p.evaluate(() => wb.board.items.poll1.data.counts);
+  await h.waitForFunction(() => wb.board.items.poll1.data.counts.reduce((a, b) => a + b, 0) >= 35, null, { timeout: 5000 }).catch(() => { });
+  assert.deepEqual(await counts(h), [0, 15, 0, 5, 0, 15], 'no vote lost');
+  for (const g of [g1, g2]) await g.waitForFunction(() => wb.board.items.poll1.data.counts.join() === '0,15,0,5,0,15');
+  // Anna undoes: her last vote (5) goes, though Bo and the host voted after her
+  await burst(g1, 'undo', 1);
+  await h.waitForFunction(() => wb.board.items.poll1.data.counts.join() === '0,15,0,5,0,14');
+  await g2.waitForFunction(() => wb.board.items.poll1.data.counts.join() === '0,15,0,5,0,14');
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('PeerJS and supabase-js come from this site, checked by their integrity hash, never from a CDN', async () => {
+  const s = await session(), h = s.host, elsewhere = [];
+  h.on('request', r => { if (!r.url().startsWith(base) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) elsewhere.push(r.url()); });
+  assert.equal(await h.evaluate(() => loadPeer().then(P => typeof P)), 'function');
+  if (existsSync(join(ROOT, 'vendor'))) {
+    assert.equal(await h.evaluate(() => new Promise((res, rej) => {
+      const sc = document.createElement('script'); sc.src = ACCT_LIB.src; sc.integrity = ACCT_LIB.sri; sc.crossOrigin = 'anonymous';
+      sc.onload = () => res(typeof window.supabase.createClient); sc.onerror = () => rej(new Error('supabase-js did not load'));
+      document.head.append(sc);
+    })), 'function');
+  } else assert.ok(await h.evaluate(() => !!document.querySelector('script[type="text/ping-lib"][data-lib="peerjs"]')), 'the portable file embeds PeerJS');
+  assert.deepEqual(elsewhere, []);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

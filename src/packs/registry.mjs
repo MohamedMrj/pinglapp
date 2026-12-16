@@ -144,7 +144,8 @@ export function createRegistry() {
     return fields.filter(f => !f.when || Object.entries(f.when).every(([k, vals]) => vals.includes(val(k))));
   };
   // Returns a changed copy, or null when the value isn't allowed. Numbers are clamped, text is cut, selects are checked.
-  reg.setField = (it, key, value) => {
+  // who = { cid } is the person making the change, when known (a poll uses it to undo that person's own vote).
+  reg.setField = (it, key, value, who) => {
     const f = reg.fieldsOf(it).find(x => x.key === key);
     if (!f) return null;
     let v = value;
@@ -154,7 +155,7 @@ export function createRegistry() {
     else if (f.type === 'color') { if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return null; }
     else if (f.type === 'select') { if (!f.options.some(o => (o && o.value !== undefined ? o.value : o) === v)) return null; }
     const out = clone(it); if (f.type !== 'button') out.data[key] = v;          // a button stores nothing: the kind's change() acts on it
-    const k = kinds.get(it.kind); if (k.change) k.change(out, key);          // a kind may adjust other fields (e.g. swap an example text)
+    const k = kinds.get(it.kind); if (k.change) k.change(out, key, who);     // a kind may adjust other fields (e.g. swap an example text)
     return reg.validObj(out) ? out : null;
   };
 

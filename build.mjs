@@ -18,7 +18,13 @@ const SITE = 'https://pinglapp.com/';
 // Everything the hosted app serves (see .nojekyll / CNAME: GitHub Pages publishes the repository root).
 const DEPLOY = ['index.html', 'sw.js', 'manifest.webmanifest', 'privacy.html', 'terms.html', 'Ping.ico', 'CNAME', '.nojekyll',
   'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
-  'packs/core.js', 'packs/math.js', 'packs/code.js', 'packs/plan.js', 'packs/brain.js', 'packs/sci.js', 'packs/ux.js', 'packs/meet.js', 'packs/biz.js', 'packs/story.js', 'packs/learn.js'];
+  'packs/core.js', 'packs/math.js', 'packs/code.js', 'packs/plan.js', 'packs/brain.js', 'packs/sci.js', 'packs/ux.js', 'packs/meet.js', 'packs/biz.js', 'packs/story.js', 'packs/learn.js',
+  'vendor/peerjs-1.5.5.min.js', 'vendor/peerjs.LICENSE.txt', 'vendor/supabase-js-2.119.0.js', 'vendor/supabase-js.LICENSE.txt', 'vendor/README.md'];
+// Vendored libraries (vendor/README.md): the name of the object in index.html that holds { src, sri }, and the file.
+// The build fails if a file is missing or doesn't match its integrity hash. The portable file embeds PeerJS (sharing
+// works from disk) but not supabase-js (accounts are off on file://).
+const VENDOR = [{ name: 'PEERJS', file: 'vendor/peerjs-1.5.5.min.js', license: 'vendor/peerjs.LICENSE.txt', lib: 'peerjs', portable: true },
+  { name: 'ACCT_LIB', file: 'vendor/supabase-js-2.119.0.js', license: 'vendor/supabase-js.LICENSE.txt' }];
 const PACK_FILES = ['math', 'code', 'plan', 'brain', 'sci', 'ux', 'meet', 'biz', 'story', 'learn'];   // lazy packs; the portable file embeds them as text, the hosted app loads packs/<id>.js
 
 const SCRIPT = /<script(?![^>]*\bsrc\s*=)([^>]*)>([\s\S]*?)<\/script>/gi;
@@ -39,6 +45,16 @@ function validate(html) {
   for (const m of html.matchAll(/<link\b[^>]*\bhref="([^"#?:]+\.[a-z]+)"/gi)) if (!existsSync(join(ROOT, m[1]))) problems.push('missing file: ' + m[1]);
   for (const m of html.matchAll(/<(?:script|img)\b[^>]*\bsrc="([^"#?:]+\.[a-z]+)"/gi)) if (!existsSync(join(ROOT, m[1]))) problems.push('missing file: ' + m[1]);
   if (!/<title>[^<]+<\/title>/.test(html)) problems.push('no <title>');
+  // no code from CDNs: libraries are vendored, served from this site and checked by their hash
+  for (const m of html.matchAll(/https?:\/\/(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|cdn\.skypack\.dev)\/[^'"\s]*/g)) problems.push('loads code from a CDN: ' + m[0]);
+  for (const v of VENDOR) {
+    const m = html.match(new RegExp('\\b' + v.name + " = \\{ src: '([^']+)', sri: '(sha384-[A-Za-z0-9+/=]+)' \\}"));
+    if (!m) { problems.push(v.name + ' { src, sri } not found'); continue; }
+    if (m[1] !== v.file) { problems.push(`${v.name}.src is ${m[1]}, expected ${v.file}`); continue; }
+    if (!existsSync(join(ROOT, v.file))) { problems.push('missing file: ' + v.file); continue; }
+    const sri = 'sha384-' + createHash('sha384').update(readFileSync(join(ROOT, v.file))).digest('base64');
+    if (sri !== m[2]) problems.push(`${v.file} does not match ${v.name}.sri (the file is ${sri})`);
+  }
   return { problems, scripts: n };
 }
 
@@ -82,7 +98,13 @@ let portable = html
 const packText = n => { const t = readFileSync(join(ROOT, 'packs', n + '.js'), 'utf8'); if (/<\/script/i.test(t)) fail('packs/' + n + '.js contains </script'); return t; };
 if (!portable.includes('<script src="packs/core.js"></script>')) fail('index.html does not load packs/core.js');
 portable = portable.replace('<script src="packs/core.js"></script>',
-  () => `<script>${packText('core')}</script>\n` + PACK_FILES.map(n => `<script type="text/ping-pack" data-pack="${n}">${packText(n)}</script>`).join('\n'));
+  () => `<script>${packText('core')}</script>\n` + PACK_FILES.map(n => `<script type="text/ping-pack" data-pack="${n}">${packText(n)}</script>`).join('\n') +
+    VENDOR.filter(v => v.portable).map(v => {
+      const text = readFileSync(join(ROOT, v.file), 'utf8'), lic = readFileSync(join(ROOT, v.license), 'utf8').replace(/\r\n/g, '\n').trim();
+      if (/<\/script/i.test(text)) fail(v.file + ' contains </script');
+      if (lic.includes('--')) fail(v.license + ' contains --, which cannot go in an HTML comment');
+      return `\n<!-- ${v.file.replace('vendor/', '')}\n${lic}\n-->\n<script type="text/ping-lib" data-lib="${v.lib}">${text}</script>`;
+    }).join(''));
 if (/href="[a-z-]+\.(?:html|webmanifest|png)"/.test(portable.replace(/data:[^"]*/g, ''))) fail('the portable file still points at a local file');
 put('portable/pinglapp.html', portable);
 

@@ -131,8 +131,10 @@ Pinglapp is one static `index.html`, plus `manifest.webmanifest`, `sw.js` (offli
 
 External scripts load only when a feature needs them, so someone who never uses it downloads nothing extra:
 
-- PeerJS 1.5.5 (jsDelivr, Subresource Integrity hash): when someone shares or joins a whiteboard.
-- supabase-js 2.119.0 (jsDelivr, Subresource Integrity hash): when the account dialog is opened, or when already logged in.
+- PeerJS 1.5.5 (served from `vendor/`, Subresource Integrity hash): when someone shares or joins a whiteboard.
+- supabase-js 2.119.0 (served from `vendor/`, Subresource Integrity hash): when the account dialog is opened, or when already logged in.
+
+No code comes from a CDN: the libraries are byte-for-byte copies of their npm files, with their licences, in `vendor/` (see `vendor/README.md`). The build fails if a CDN address appears in `index.html` or a vendored file no longer matches its hash.
 - Cloudflare Turnstile (robot check): only while the log-in, sign-up or forgot-password form is shown. Cloudflare doesn't allow it to be pinned.
 
 Everything else works offline. Without an account, nothing is sent to any server.
