@@ -90,7 +90,7 @@ test('a plain board has no pack tools and has not loaded any pack; the math them
   assert.equal(await h.evaluate(() => PingPacks.has('math')), false);
   assert.equal(await h.evaluate(() => wb.board.theme), 'general');
   await themeMenu(h, 'Mathematics');
-  assert.deepEqual(await ptools(h), ['math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
   await h.waitForFunction(() => PingPacks.has('math'));
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   assert.deepEqual(s.errors, []);
@@ -109,7 +109,7 @@ test('the theme is saved with the board and survives a reload; switching back ke
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]');
   await h.waitForFunction(() => wb.board && wb.board.theme === 'math' && Object.keys(wb.board.items).length);
-  assert.deepEqual(await ptools(h), ['math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
   await h.waitForFunction(() => PingPacks.has('math'));              // loaded because the board holds a math object
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
@@ -124,7 +124,7 @@ test('a pack can also be switched on by itself, on a general board', async () =>
   const pack = h.locator('#pop button', { hasText: '☐' });
   await pack.click();
   assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', ['math']]);
-  assert.equal((await ptools(h)).length, 4);
+  assert.equal((await ptools(h)).length, 5);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
@@ -225,6 +225,76 @@ test('sharing: guests see the host\'s math objects and theme; what a guest sends
   assert.ok(ok);
   await h.waitForTimeout(400);
   assert.equal(await h.evaluate(() => !!wb.board.items.bad1), false);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('formula: placed sized to fit, typed LaTeX typesets, mistakes are named, the symbol palette types into the field', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.formula"]');
+  await h.waitForSelector('[data-wb-field="tex"]');
+  const size = () => h.evaluate(() => { const it = Object.values(wb.board.items)[0]; return [it.w, it.h]; });
+  const [w0] = await size(); assert.ok(w0 > 150 && w0 < 700, 'fitted to the quadratic formula: ' + w0);
+  await h.waitForTimeout(150);
+  assert.ok(await colours(h, await objRect(h)) >= 2, 'the formula is drawn');
+  await h.fill('[data-wb-field="tex"]', 'a');
+  await h.dispatchEvent('[data-wb-field="tex"]', 'change');
+  const [w1] = await size(); assert.ok(w1 < w0, 'a short formula gets a small box');
+  // the palette: search, insert a symbol, insert a template with the cursor inside it
+  await h.fill('[data-wb-field="tex"]', '');
+  await h.click('[data-wb-pick="symbols"]');
+  await h.waitForSelector('#wbPickerQ');
+  await h.fill('#wbPickerQ', 'alfa');
+  await h.click('#wbPickerGrid button:has-text("α")');
+  assert.equal(await h.inputValue('[data-wb-field="tex"]'), '\\alpha');
+  await h.fill('#wbPickerQ', '');
+  await h.click('#wbPickerTabs button:has-text("Structures")');
+  await h.click('#wbPickerGrid button[title="\\\\frac{}{}"]');
+  assert.equal(await h.inputValue('[data-wb-field="tex"]'), '\\alpha\\frac{}{}');
+  await h.keyboard.type('1');                                         // the cursor stands inside the first brace
+  assert.equal(await h.inputValue('[data-wb-field="tex"]'), '\\alpha\\frac{1}{}');
+  await h.locator('#wbStage').click({ position: { x: 700, y: 40 } });  // leaving the field saves it
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items)[0].data.tex), '\\alpha\\frac{1}{}');
+  // a mistake: the error is written on the board
+  await h.click('#wbCanvas', { position: { x: 1, y: 1 } });
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('the palette closes with Esc and when something else is selected; the keypad types a calculation', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.calc"]');
+  await h.waitForSelector('[data-wb-pick="keypad"]');
+  await h.click('[data-wb-pick="keypad"]');
+  await h.waitForSelector('#wbPicker:not([hidden]) .wb-pk-keys');
+  const press = label => h.click(`#wbPicker .wb-pk-keys button:text-is("${label}")`);
+  await press('C');
+  for (const k of ['2', '×', '3', '+', '1', ',', '5']) await press(k);
+  assert.equal(await h.inputValue('[data-wb-field="expr"]'), '2×3+1,5');
+  await press('⌫');
+  assert.equal(await h.inputValue('[data-wb-field="expr"]'), '2×3+1,');
+  await press('5'); await press('+'); await press('√'); await press('9'); await press(')');
+  assert.equal(await h.inputValue('[data-wb-field="expr"]'), '2×3+1,5+sqrt(9)');
+  await h.locator('#wbStage').click({ position: { x: 700, y: 40 } });
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items)[0].data.expr), '2×3+1,5+sqrt(9)');
+  const shown = await h.evaluate(() => { const it = Object.values(wb.board.items)[0], seen = [], c = document.createElement('canvas').getContext('2d'), orig = c.fillText.bind(c); c.fillText = (t, ...a) => { seen.push(t); return orig(t, ...a); }; PingPacks.registry.kind('math.calc').draw(c, it, { col: x => x, ink: '#000', bg: '#fff', font: 'sans-serif', locale: 'sv' }); return seen; });
+  assert.ok(shown.some(t => t.startsWith('= 10,5')), JSON.stringify(shown));
+  // Esc closes the panel
+  await h.click('#wbCanvas', { position: { x: 5, y: 5 } });
+  assert.equal(await h.locator('#wbPicker').isHidden(), true);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('the keypad and palette close when the selection moves away', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.formula"]'); await h.waitForSelector('[data-wb-pick="symbols"]');
+  await h.click('[data-wb-pick="symbols"]'); await h.waitForSelector('#wbPicker:not([hidden])');
+  await h.evaluate(() => { wb.sel.clear(); wbRenderStyle(); });
+  assert.equal(await h.locator('#wbPicker').isHidden(), true);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

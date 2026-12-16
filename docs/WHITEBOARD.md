@@ -47,8 +47,14 @@ Function graph (up to three functions, parameters a/b/c with sliders, window, gr
 number line (range, step, marked points that can be expressions), fraction picture (bars or circles, mixed number, decimal, percent),
 calculator card (exact fraction next to the decimal, error messages, radians or degrees). Decimal comma works in the settings and in expressions.
 
+Formula (`math.formula`): LaTeX subset typeset on the canvas by `src/math/tex.mjs` (parse to tree, layout with measured boxes, draw ops; so it
+exports to PNG/PDF and follows dark mode). Supports `\frac \sqrt[n] ^ _ \sum \int \lim \prod`, `\left..\right`, matrices, cases, accents, vectors,
+Greek and ~150 symbols; errors are shown in place and the text is never lost. The settings bar has a Σ button (searchable symbol palette by category,
+inserting at the caret) and, for calculators, a 123 keypad. Both come from `src/math/symbols.mjs`, available to other packs as
+`registry.helper('math.symbols')`.
+
 ## Not done yet (see ROADMAP.md)
 
-Equation editor / LaTeX typesetting and the symbol palette, calculator keypad, geometry instruments, equation solving, exercises with
+Geometry instruments, equation solving, exercises with
 hidden answers, the other nine packs, roles and capabilities with server-side enforcement, toolbar pinning and presets UI
 (the registry already supports pinned tools and presets), handwriting recognition, optional AI.

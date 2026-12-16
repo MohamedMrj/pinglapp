@@ -803,6 +803,22 @@ a.btn { color: var(--ink); text-decoration: none; }
 .wb-f .wb-fin.wide { width: 13em; }
 .wb-f select { font-size: .85rem; padding: 2px 4px; }
 .wb-f input[type="range"] { width: 90px; }
+.wb-pick { padding: 2px 7px; min-height: 0; font-weight: 600; }
+.wb-picker { right: 12px; bottom: 56px; width: min(340px, calc(100% - 24px)); max-height: min(62%, 440px); display: flex; flex-direction: column; padding: 8px; gap: 6px; overflow: hidden; }
+.wb-pk-head { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.wb-pk-head .input { flex: 1; min-height: 0; padding: 4px 8px; }
+.wb-pk-tabs { display: flex; flex-wrap: wrap; gap: 3px; }
+.wb-pk-tabs button, .wb-pk-grid button, .wb-pk-keys button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 7px; cursor: pointer; font: inherit; }
+.wb-pk-tabs button { padding: 2px 7px; font-size: .75rem; }
+.wb-pk-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.wb-pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; overflow: auto; padding-bottom: 2px; }
+.wb-pk-grid button { height: 36px; font-size: 1.05rem; }
+.wb-pk-grid button:hover, .wb-pk-keys button:hover, .wb-pk-tabs button:hover { background: var(--surface-2); }
+.wb-pk-sub { font-size: .75rem; color: var(--muted); }
+.wb-pk-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.wb-pk-keys button { height: 34px; font-size: .95rem; }
+.wb-pk-keys .k-ctl { color: var(--danger, #c2352b); }
+.wb-pk-keys .k-op { background: var(--surface-2); }
 .wb-f output { min-width: 2.4em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .wb-f input[type="color"] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .wb-grp + .wb-grp { border-left: 1px solid var(--line); padding-left: 10px; }
@@ -1101,6 +1117,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <textarea class="wb-edit" id="wbEdit" hidden spellcheck="true" maxlength="20000"></textarea>
           <div class="wb-panel wb-tools" id="wbTools" role="toolbar"></div>
           <div class="wb-panel wb-style" id="wbStyle" hidden></div>
+          <div class="wb-panel wb-picker" id="wbPicker" hidden></div>
           <div class="wb-panel wb-zoom">
             <button type="button" data-act="wb-zoom-out" title="Zooma ut (−)" aria-label="Zooma ut" data-i18n-title="wbZoomOut" data-i18n-aria="wbZoomOut">−</button>
             <button type="button" id="wbZoomPct" data-act="wb-zoom-fit" title="Visa allt (Shift+1)" data-i18n-title="wbZoomFit">100%</button>
@@ -6319,6 +6336,7 @@ Object.assign(T.en, {
 });
 const WB_T = {
   en: {
+    wbSymbols: 'Symbols', wbKeypad: 'Keypad', wbSearchSymbols: 'Search symbols (integral, alpha …)', wbNoSymbols: 'No symbol found.', wbPickerClose: 'Close', wbScientific: 'Scientific',
     wbThemeBtn: 'Theme ▾', wbThemeH: 'Board theme', wbPacksH: 'Tool packs', wbPackOffline: 'These tools could not be loaded. Check your connection and try again.',
     wbLedByHost: 'The host is leading: your view follows theirs.', wbViewOnly: 'You can look but not change this board. The host decides who can edit.',
     wbNoLaser: 'The host has switched off the laser pointer for guests.', wbNoImages: 'The host has switched off pictures for guests.',
@@ -6372,6 +6390,7 @@ const WB_T = {
     wbFull: 'Fullscreen', wbFullExit: 'Exit fullscreen', wbSideHide: 'Hide your boards', wbSideShow: 'Show your boards',
   },
   sv: {
+    wbSymbols: 'Symboler', wbKeypad: 'Knappsats', wbSearchSymbols: 'Sök symboler (integral, alfa …)', wbNoSymbols: 'Ingen symbol hittades.', wbPickerClose: 'Stäng', wbScientific: 'Vetenskaplig',
     wbThemeBtn: 'Tema ▾', wbThemeH: 'Tavlans tema', wbPacksH: 'Verktygspaket', wbPackOffline: 'Verktygen kunde inte laddas. Kontrollera anslutningen och försök igen.',
     wbLedByHost: 'Värden leder: din vy följer värdens.', wbViewOnly: 'Du kan titta men inte ändra tavlan. Värden bestämmer vem som får redigera.',
     wbNoLaser: 'Värden har stängt av laserpekaren för gäster.', wbNoImages: 'Värden har stängt av bilder för gäster.',
@@ -6688,10 +6707,11 @@ function wbBoardPacks(board) {
   return need;
 }
 const wbEnsureBoardPacks = () => { for (const id of wbBoardPacks(wb.board)) wbWantPack(id); };
+const wbMeasure = (s, px, it) => { wctx.font = `${it ? 'italic ' : ''}${px}px ${WB_FONT}`; return wctx.measureText(s).width; };
 function wbDrawObj(c, it, o) {
   const P = wbPacks(), k = P && P.kind(it.kind), dk = !!o.dark;
   if (k && P.drawable(it)) {
-    try { k.draw(c, it, { col: x => wbCol(x, dk), ink: wbCol('#1e1e1e', dk), bg: wbCol('#ffffff', dk), font: WB_FONT, locale: lang() }); return; }
+    try { k.draw(c, it, { col: x => wbCol(x, dk), ink: wbCol('#1e1e1e', dk), bg: wbCol('#ffffff', dk), font: WB_FONT, locale: lang(), measure: wbMeasure }); return; }
     catch (e) { /* a broken object shows the placeholder instead of stopping the board */ }
   } else wbWantPack(String(it.kind).split('.')[0]);
   c.save(); c.setLineDash([6, 5]); c.strokeStyle = wbCol('#868e96', dk); c.lineWidth = 1.5; c.fillStyle = dk ? '#2b3035' : '#f1f3f5';
@@ -7268,6 +7288,7 @@ document.addEventListener('keydown', e => {
   }
   if (mod) return;
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); wbDelete(sel.map(i => i.id)); return; }
+  if (e.key === 'Escape' && wb.picker) { wbPickerClose(); return; }
   if (e.key === 'Escape') {
     // Esc first cancels and deselects; with nothing left to cancel, it leaves fullscreen (where the browser didn't already)
     if (!wb.act && !wb.sel.size && wb.tool === 'select' && popEl.hidden && wbFull()) { wbSetFull(false); return; }
@@ -7368,6 +7389,7 @@ function wbRenderTools() {
 }
 // The tools of the packs this board has on (its theme's and the ones the user added), as the registry orders them.
 const WB_PACK_ICON = {
+  'math.formula': '<path d="M15.5 4.5H6.5l5 6-5 6h9"/>',
   'math.graph': '<path d="M3.5 3.5v14h14"/><path d="M5.5 14c2-1 3-8 5-8s2.5 6 6 7"/>', 'math.numberline': '<path d="M2.5 11h16M5 8.5v5M10.5 8.5v5M16 8.5v5"/><circle cx="10.5" cy="11" r="1.6" fill="currentColor"/>',
   'math.fraction': '<path d="M5 10.5h11M10.5 3.5v4M10.5 13.5v4"/>', 'math.calc': '<rect x="4.5" y="3" width="12" height="15" rx="1.8"/><path d="M7 6.5h7M7.5 10h1M10.5 10h1M13.5 10h0M7.5 13.5h1M10.5 13.5h1M13.5 13.5h0"/>',
 };
@@ -7395,6 +7417,7 @@ async function wbPlacePackTool(toolId) {
   const [cx, cy] = wbHostViewCenter(), items = wbItems();
   const jitter = (Object.values(items).filter(i => i.type === 'obj').length % 6) * 18;
   const it = P.create(entry.tool.kind, cx + jitter, cy + jitter, uid(), { z: wbTopZ(), author: wb.me.cid });
+  wbFitObj(it, it);
   items[it.id] = it; wb.sel.clear(); wb.sel.add(it.id);
   wbSetTool('select');
   wbCommit({ [it.id]: null });
@@ -7423,6 +7446,13 @@ function wbSetTheme(id) { const P = wbPacks(); if (P && wb.board && !wbGuest()) 
 function wbTogglePack(id, on) { const P = wbPacks(); if (P && wb.board && !wbGuest()) wbApplyMeta(P.setPack(wb.board, id, on)); }
 
 // ---------------------------------------------------------------- an object's own settings (its pack describes the fields)
+// Objects that know their natural size (formulas) are resized around their centre to fit after a change of text or size.
+function wbFitObj(from, it) {
+  const P = wbPacks(), k = P && P.kind(it.kind);
+  if (!k || !k.fit) return;
+  const r = k.fit(it, wbMeasure);
+  if (r) { it.x = from.x + (from.w - r.w) / 2; it.y = from.y + (from.h - r.h) / 2; it.w = r.w; it.h = r.h; }
+}
 function wbFieldHtml(f, it) {
   const L = f.label && (f.label[lang()] || f.label.en) || f.key, v = it.data[f.key], key = esc(f.key);
   const wrap = body => `<label class="wb-f"><span>${esc(L)}</span>${body}</label>`;
@@ -7434,7 +7464,9 @@ function wbFieldHtml(f, it) {
   if (f.type === 'color') return wrap(`<input type="color" data-wb-field="${key}" value="${esc(v || '#1971c2')}">`);
   if (f.type === 'number' && f.slider) return wrap(`<input type="range" data-wb-field="${key}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${esc(v ?? 0)}"><output>${esc(v ?? 0)}</output>`);
   const val = f.type === 'number' ? String(v ?? '').replace('.', lang() === 'sv' ? ',' : '.') : (v ?? '');
-  return wrap(`<input class="input wb-fin${f.type === 'text' ? ' wide' : ''}" type="text"${f.type === 'number' ? ' inputmode="decimal"' : ''} data-wb-field="${key}" value="${esc(val)}" maxlength="${f.maxLength || 40}" spellcheck="false" autocomplete="off">`);
+  const pick = f.symbols ? `<button type="button" class="btn sm ghost wb-pick" data-wb-pick="symbols" data-key="${key}" title="${esc(t('wbSymbols'))}" aria-label="${esc(t('wbSymbols'))}">Σ</button>`
+    : f.keypad ? `<button type="button" class="btn sm ghost wb-pick" data-wb-pick="keypad" data-key="${key}" title="${esc(t('wbKeypad'))}" aria-label="${esc(t('wbKeypad'))}">123</button>` : '';
+  return wrap(`<input class="input wb-fin${f.type === 'text' ? ' wide' : ''}" type="text"${f.type === 'number' ? ' inputmode="decimal"' : ''} data-wb-field="${key}" value="${esc(val)}" maxlength="${f.maxLength || 40}" spellcheck="false" autocomplete="off">${pick}`);
 }
 function wbFieldInput(el, commit) {
   const id = [...wb.sel][0], it = id && wbItems()[id], P = wbPacks();
@@ -7442,11 +7474,68 @@ function wbFieldInput(el, commit) {
   const f = P.fieldsOf(it).find(x => x.key === el.dataset.wbField); if (!f) return;
   if (!wb.fieldEdit || wb.fieldEdit.id !== id) wb.fieldEdit = { id, before: Board.clone(it) };
   const next = P.setField(it, f.key, f.type === 'bool' ? el.checked : el.value);
-  if (next) { wbItems()[id] = next; if (el.type === 'range' && el.nextElementSibling) el.nextElementSibling.textContent = next.data[f.key]; wbLive([id]); wbDraw(); }
+  if (next) { if (f.key === 'tex' || f.key === 'size') wbFitObj(it, next); wbItems()[id] = next; if (el.type === 'range' && el.nextElementSibling) el.nextElementSibling.textContent = next.data[f.key]; wbLive([id]); wbDraw(); }
   if (commit) { const before = wb.fieldEdit.before; wb.fieldEdit = null; wbCommit({ [id]: before }); wbRenderStyle(); }
 }
 $('wbStyle').addEventListener('input', e => { const el = e.target.closest('[data-wb-field]'); if (el && el.type !== 'checkbox' && el.tagName !== 'SELECT') wbFieldInput(el, false); });
 $('wbStyle').addEventListener('change', e => { const el = e.target.closest('[data-wb-field]'); if (el) wbFieldInput(el, true); });
+$('wbStyle').addEventListener('focusout', e => { const el = e.target.closest('[data-wb-field]'); if (el && wb.fieldEdit && el.type !== 'checkbox' && el.tagName !== 'SELECT') wbFieldInput(el, true); });
+for (const ev of ['input', 'keyup', 'mouseup', 'focusout', 'select']) $('wbStyle').addEventListener(ev, e => {
+  const el = e.target.closest && e.target.closest('[data-wb-field]');
+  if (el && wb.picker && el.dataset.wbField === wb.picker.key && el.selectionStart != null) wb.picker.caret = [el.selectionStart, el.selectionEnd];
+});
+$('wbStyle').addEventListener('click', e => { const b = e.target.closest('[data-wb-pick]'); if (b) wbPickerToggle(b.dataset.wbPick, b.dataset.key); });
+
+// ---------------------------------------------------------------- symbol palette and calculator keypad (a panel beside the board)
+// The panel types into the selected object's text field: the field keeps the cursor, so buttons are pressed without taking focus.
+wb.picker = null;
+const wbPickerHelper = () => { const P = wbPacks(); return P && P.helper('math.symbols'); };
+function wbPickerToggle(mode, key) {
+  if (wb.picker && wb.picker.mode === mode && wb.picker.key === key) { wbPickerClose(); return; }
+  const id = [...wb.sel][0];
+  if (!id || !wbPickerHelper()) return;
+  wb.picker = { mode, key, id, cat: 'structure', q: '' };
+  wbPickerShell();
+}
+function wbPickerClose() { wb.picker = null; $('wbPicker').hidden = true; $('wbPicker').innerHTML = ''; }
+function wbPickerShell() {
+  const H = wbPickerHelper(), box = $('wbPicker'), pk = wb.picker; if (!H || !pk) return;
+  if (pk.mode === 'symbols') {
+    box.innerHTML = `<div class="wb-pk-head"><input class="input" id="wbPickerQ" type="search" placeholder="${esc(t('wbSearchSymbols'))}" aria-label="${esc(t('wbSearchSymbols'))}" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" data-wb-pk="close" aria-label="${esc(t('wbPickerClose'))}">✕</button></div>
+      <div class="wb-pk-tabs" id="wbPickerTabs">${H.CATEGORIES.map(c => `<button type="button" data-wb-pk="cat" data-cat="${c.id}">${esc(c.name[lang()] || c.name.en)}</button>`).join('')}</div><div class="wb-pk-grid" id="wbPickerGrid"></div>`;
+  } else {
+    const keys = rows => rows.map(([label, type, kind]) => `<button type="button" class="k-${kind}" data-wb-pk="key" data-type="${esc(type)}">${esc(label)}</button>`).join('');
+    box.innerHTML = `<div class="wb-pk-head"><strong>${esc(t('wbKeypad'))}</strong><button type="button" class="icon-btn" data-wb-pk="close" aria-label="${esc(t('wbPickerClose'))}">✕</button></div>
+      <div class="wb-pk-keys">${keys(H.KEYPAD.basic)}</div><div class="wb-pk-sub">${esc(t('wbScientific'))}</div><div class="wb-pk-keys">${keys(H.KEYPAD.scientific)}</div>`;
+  }
+  box.hidden = false; wbPickerGrid();
+}
+function wbPickerGrid() {
+  const H = wbPickerHelper(), pk = wb.picker, grid = $('wbPickerGrid'); if (!H || !pk || !grid) return;
+  const items = pk.q.trim() ? H.search(pk.q) : (H.CATEGORIES.find(c => c.id === pk.cat) || H.CATEGORIES[0]).items;
+  grid.innerHTML = items.length ? items.map((it, i) => `<button type="button" data-wb-pk="sym" data-i="${i}" title="${esc(it.tex.replace('‸', ''))}">${esc(it.ch)}</button>`).join('') : `<p class="hint">${esc(t('wbNoSymbols'))}</p>`;
+  grid._items = items;
+  for (const b of $('wbPickerTabs') ? $('wbPickerTabs').children : []) b.setAttribute('aria-pressed', String(!pk.q.trim() && b.dataset.cat === pk.cat));
+}
+function wbPickerType(snippet) {
+  const H = wbPickerHelper(), pk = wb.picker, el = pk && document.querySelector(`#wbStyle [data-wb-field="${pk.key}"]`);
+  if (!H || !el) return;
+  // where to type: the cursor the field had (remembered, because the field is rebuilt when it is saved), else its end
+  const c = pk.caret || (el === document.activeElement ? [el.selectionStart, el.selectionEnd] : [el.value.length, el.value.length]);
+  const r = (pk.mode === 'keypad' ? H.keypress : H.insert)(el.value, c[0], c[1], snippet);
+  el.value = r.text; el.focus(); el.setSelectionRange(r.caret, r.caret); pk.caret = [r.caret, r.caret];
+  wbFieldInput(el, false);
+}
+$('wbPicker').addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+$('wbPicker').addEventListener('input', e => { if (e.target.id === 'wbPickerQ' && wb.picker) { wb.picker.q = e.target.value; wbPickerGrid(); } });
+$('wbPicker').addEventListener('click', e => {
+  const b = e.target.closest('[data-wb-pk]'); if (!b || !wb.picker) return;
+  const a = b.dataset.wbPk;
+  if (a === 'close') wbPickerClose();
+  else if (a === 'cat') { wb.picker.cat = b.dataset.cat; wb.picker.q = ''; const q = $('wbPickerQ'); if (q) q.value = ''; wbPickerGrid(); }
+  else if (a === 'sym') { const it = $('wbPickerGrid')._items[+b.dataset.i]; if (it) wbPickerType(it.tex); }
+  else if (a === 'key') wbPickerType(b.dataset.type);
+});
 
 $('wbTools').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-tool]'); if (!b) return;
@@ -7493,10 +7582,11 @@ function wbRenderStyle() {
     if (editable) acts.push(['del', '🗑', t('delete')]);
     if (acts.length) parts.push(acts.map(([k, icon, label]) => `<button type="button" class="btn sm ghost" data-wb-style="${k}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`).join(''));
   }
+  if (wb.picker && !(sel.length === 1 && sel[0].id === wb.picker.id)) wbPickerClose();
   bar.innerHTML = parts.map(p => `<span class="wb-grp">${p}</span>`).join('');
   bar.hidden = !parts.length || !!wb.editing;
 }
-$('wbStyle').addEventListener('mousedown', e => { if (!e.target.closest('input, select, textarea, label')) e.preventDefault(); });   // the buttons keep the board's focus; the object's fields take it
+$('wbStyle').addEventListener('mousedown', e => { if (e.target.closest('button') || !e.target.closest('input, select, textarea, label')) e.preventDefault(); });   // the buttons keep the board's focus; the object's fields take it
 $('wbStyle').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-style]'); if (!b) return;
   const k = b.dataset.wbStyle, v = b.dataset.v, sel = wb.sel.size > 0;

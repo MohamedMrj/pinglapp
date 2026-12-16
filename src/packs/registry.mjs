@@ -51,6 +51,10 @@ export function createRegistry() {
     themes.set(spec.id, Object.freeze(Object.assign({ packs: [], tools: [] }, spec)));
     return reg;
   };
+  // Extra things a pack offers the page besides its kinds (the symbol palette, the calculator keypad): name -> object.
+  const helpers = new Map();
+  reg.setHelper = (name, obj) => { if (!/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(name)) throw new Error('bad helper name: ' + name); helpers.set(name, obj); return reg; };
+  reg.helper = name => helpers.get(name) || null;
   reg.kind = id => kinds.get(id) || null;
   reg.pack = id => packs.get(id) || null;
   reg.theme = id => themes.get(id) || null;

@@ -3,6 +3,8 @@
 // itself from that data with the canvas context the page gives it. ctx = { col(c), ink, bg, font, locale }.
 import { compile, evaluate, fmt, toFraction, MathError } from '../../math/eval.mjs';
 import { niceStep, ticks, tickLabel, sample, roots, viewport, cleanWindow } from './graph.mjs';
+import { parseTex, layout, drawOps, TexError } from '../../math/tex.mjs';
+import * as symbols from '../../math/symbols.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -195,7 +197,7 @@ export function calcResult(expr, angle = 'rad', locale = 'en') {
 const calc = {
   id: 'math.calc', pack: 'math', version: 1, label: L('Calculator', 'Kalkylator'),
   defaults: () => ({ w: 340, h: 120, data: { expr: '2(3 + 4)^2', angle: 'rad' } }),
-  fields: [{ key: 'expr', type: 'text', maxLength: 300, label: L('Calculation', 'Beräkning') }, { key: 'angle', type: 'select', options: ['rad', 'deg'], labels: ANGLE_LABELS, label: L('Angles', 'Vinklar') }],
+  fields: [{ key: 'expr', type: 'text', maxLength: 300, keypad: true, label: L('Calculation', 'Beräkning') }, { key: 'angle', type: 'select', options: ['rad', 'deg'], labels: ANGLE_LABELS, label: L('Angles', 'Vinklar') }],
   validate: d => (d.expr == null || str(d.expr, 300)) && (d.angle == null || d.angle === 'rad' || d.angle === 'deg'),
   draw(c, it, ctx) {
     card(c, it, ctx);
@@ -208,5 +210,51 @@ const calc = {
   },
 };
 
-export const KINDS = [graph, numberline, fraction, calc];
-export function register(reg) { for (const k of KINDS) reg.registerKind(k); return reg; }
+// ---------------------------------------------------------------- formula (LaTeX subset, typeset by our own engine)
+// Typesetting is kept per text, size and font; `measure(text, px, italic)` comes from the page (or the canvas).
+const texCache = new Map();
+function typeset(tex, size, measure) {
+  const key = size + '|' + tex;
+  if (texCache.has(key)) return texCache.get(key);
+  let r;
+  try { r = layout(parseTex(tex), size, measure); } catch (e) { r = { error: e instanceof TexError ? e.message : 'error' }; }
+  if (texCache.size > 200) texCache.clear();
+  texCache.set(key, r);
+  return r;
+}
+const measureWith = (c, ctx) => ctx.measure || ((s, px, it) => { c.font = `${it ? 'italic ' : ''}${px}px ${ctx.font}`; return c.measureText(s).width; });
+const formula = {
+  id: 'math.formula', pack: 'math', version: 1, label: L('Formula', 'Formel'),
+  defaults: () => ({ w: 440, h: 110, data: { tex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}', size: 30, color: '#1e1e1e' } }),
+  fields: [
+    { key: 'tex', type: 'text', maxLength: 600, symbols: true, label: L('Formula (LaTeX)', 'Formel (LaTeX)') },
+    { key: 'size', type: 'number', min: 10, max: 120, int: true, slider: true, label: L('Size', 'Storlek') },
+    { key: 'color', type: 'color', label: L('Colour', 'Färg') },
+  ],
+  validate: d => (d.tex == null || str(d.tex, 600)) && (d.size == null || (Number.isInteger(d.size) && d.size >= 8 && d.size <= 200)) && (d.color == null || /^#[0-9a-f]{6}$/i.test(d.color)),
+  // the box that just fits the formula (the page applies it when the text or the size changes)
+  fit(it, measure) {
+    const b = typeset(it.data.tex || '', it.data.size || 30, measure);
+    return b.error ? null : { w: Math.max(80, Math.ceil(b.w + 28)), h: Math.max(48, Math.ceil(b.a + b.d + 24)) };
+  },
+  draw(c, it, ctx) {
+    const d = it.data, size = d.size || 30, color = ctx.col(d.color || '#1e1e1e'), box = typeset(d.tex || '', size, measureWith(c, ctx));
+    c.save(); c.beginPath(); c.rect(it.x, it.y, it.w, it.h); c.clip();
+    if (box.error) {
+      text(c, box.error, it.x + 8, it.y + 18, 13, ctx.col('#e03131'), ctx);
+      text(c, String(d.tex || ''), it.x + 8, it.y + 36, 13, ctx.col('#868e96'), ctx);
+    } else {
+      const k = Math.min(1, (it.w - 12) / Math.max(1, box.w), (it.h - 8) / Math.max(1, box.a + box.d));      // shrink to fit the box, never grow
+      c.translate(it.x + it.w / 2, it.y + it.h / 2); c.scale(k, k);
+      drawOps(c, box, -box.w / 2, (box.a - box.d) / 2, color, ctx.font);
+    }
+    c.restore();
+  },
+};
+
+export const KINDS = [formula, graph, numberline, fraction, calc];
+export function register(reg) {
+  for (const k of KINDS) reg.registerKind(k);
+  reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });
+  return reg;
+}

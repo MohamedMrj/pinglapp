@@ -12,11 +12,12 @@ function rec() {
 }
 const ctx = { col: x => x, ink: '#000', bg: '#fff', font: 'sans-serif', locale: 'en' };
 const reg = register(registerManifests(createRegistry()));
+const K = id => KINDS.find(k => k.id === id);
 const make = (k, data) => { const it = reg.create(k, 0, 0, 'i1'); Object.assign(it.data, data); return it; };
 
 describe('registration', () => {
   test('all kinds and the pack register, every pack tool points at a kind', () => {
-    assert.equal(reg.kinds().length, 4);
+    assert.equal(reg.kinds().length, 5);
     for (const t of reg.pack('math').tools) assert.ok(reg.kind(t.kind), t.kind);
   });
   test('defaults are valid objects', () => { for (const k of KINDS) assert.ok(reg.validObj(reg.create(k.id, 0, 0, 'x')), k.id); });
@@ -34,17 +35,17 @@ describe('drawing never throws, whatever the data says', () => {
 });
 describe('graph', () => {
   test('draws a curve for y1 and names a broken function', () => {
-    const c = rec(); KINDS[0].draw(c, make('math.graph', { f1: 'x^2', f2: '1+' }), ctx);
+    const c = rec(); K('math.graph').draw(c, make('math.graph', { f1: 'x^2', f2: '1+' }), ctx);
     const texts = c.calls.filter(x => x[0] === 'fillText').map(x => x[1]);
     assert.ok(texts.includes('y1 = x^2')); assert.ok(texts.some(t => t.startsWith('y2: ')));
     assert.ok(c.calls.some(x => x[0] === 'lineTo'));
   });
   test('sliders change the curve', () => {
-    const at = a => { const c = rec(); KINDS[0].draw(c, make('math.graph', { f1: 'a*x', a, grid: false }), ctx); return JSON.stringify(c.calls.filter(x => x[0] === 'lineTo').slice(-5)); };
+    const at = a => { const c = rec(); K('math.graph').draw(c, make('math.graph', { f1: 'a*x', a, grid: false }), ctx); return JSON.stringify(c.calls.filter(x => x[0] === 'lineTo').slice(-5)); };
     assert.notEqual(at(1), at(3));
   });
   test('zero markers are drawn only when asked', () => {
-    const arcs = r => { const c = rec(); KINDS[0].draw(c, make('math.graph', { f1: 'x^2-4', roots: r }), ctx); return c.calls.filter(x => x[0] === 'arc').length; };
+    const arcs = r => { const c = rec(); K('math.graph').draw(c, make('math.graph', { f1: 'x^2-4', roots: r }), ctx); return c.calls.filter(x => x[0] === 'arc').length; };
     assert.equal(arcs(false), 0); assert.equal(arcs(true), 2);
   });
   test('validity', () => {
@@ -61,10 +62,10 @@ describe('number line', () => {
 });
 describe('fraction', () => {
   test('text under the picture', () => {
-    const t = d => { const c = rec(); KINDS[2].draw(c, make('math.fraction', d), ctx); return c.calls.filter(x => x[0] === 'fillText').map(x => x[1]).pop(); };
+    const t = d => { const c = rec(); K('math.fraction').draw(c, make('math.fraction', d), ctx); return c.calls.filter(x => x[0] === 'fillText').map(x => x[1]).pop(); };
     assert.equal(t({ n: 3, d: 4 }), '3/4 = 0.75 = 75 %'); assert.equal(t({ n: 7, d: 4 }), '7/4 = 1 3/4 = 1.75 = 175 %'); assert.equal(t({ n: 1, d: 3 }), '1/3 = 0.333333 = 33.3333 %');
   });
-  test('Swedish decimal comma', () => { const c = rec(); KINDS[2].draw(c, make('math.fraction', { n: 1, d: 4 }), Object.assign({}, ctx, { locale: 'sv' })); assert.ok(c.calls.some(x => x[0] === 'fillText' && x[1] === '1/4 = 0,25 = 25 %')); });
+  test('Swedish decimal comma', () => { const c = rec(); K('math.fraction').draw(c, make('math.fraction', { n: 1, d: 4 }), Object.assign({}, ctx, { locale: 'sv' })); assert.ok(c.calls.some(x => x[0] === 'fillText' && x[1] === '1/4 = 0,25 = 25 %')); });
   test('validity', () => { for (const d of [{ n: 1.5 }, { d: 0 }, { d: 25 }, { n: -1 }, { n: 101 }, { style: 'pie' }, { color: 'red' }]) assert.ok(!reg.validObj(make('math.fraction', d)), JSON.stringify(d)); });
 });
 describe('calculator', () => {
@@ -74,4 +75,34 @@ describe('calculator', () => {
     assert.equal(calcResult('1/3', 'rad', 'sv').text, '0,333333333333   (1/3)'); assert.equal(calcResult('').text, '');
   });
   test('errors are messages, not exceptions', () => { assert.match(calcResult('1+').error, /ends too early/); assert.match(calcResult('q').error, /unknown variable/); assert.equal(calcResult('1/0').text, '∞'); });
+});
+
+describe('formula', () => {
+  const F = K('math.formula'), fake = (s, px) => String(s).length * px * 0.55;
+  const draw = (data, ctx2 = {}, w = 440, h = 110) => { const c = rec(), it = Object.assign(reg.create('math.formula', 0, 0, 'f'), { w, h }); Object.assign(it.data, data); F.draw(c, it, Object.assign({}, ctx, { measure: fake }, ctx2)); return c; };
+  test('draws text and a fraction bar for a fraction', () => {
+    const c = draw({ tex: '\\frac{a}{b}' }); assert.ok(c.calls.some(x => x[0] === 'fillText' && x[1] === 'a')); assert.ok(c.calls.some(x => x[0] === 'lineTo'));
+  });
+  test('a formula that does not parse shows its error, not a crash', () => {
+    const c = draw({ tex: '\\frac{a}{' }); const t = c.calls.filter(x => x[0] === 'fillText').map(x => x[1]); assert.ok(t.some(x => /missing|ends too early/.test(x))); assert.ok(t.includes('\\frac{a}{'));
+  });
+  test('shrinks to fit a small box, never grows', () => {
+    const scale = w => { const c = draw({ tex: '\\frac{a+b+c+d+e}{f}', size: 60 }, {}, w, 400); const s = c.calls.find(x => x[0] === 'scale'); return s ? s[1] : null; };
+    assert.equal(scale(2000), 1); assert.ok(scale(60) < 1 && scale(60) > 0);
+  });
+  test('fit gives a box that holds the formula, null for a broken one', () => {
+    const it = reg.create('math.formula', 0, 0, 'f'), r = F.fit(it, fake); assert.ok(r.w > 100 && r.h > 40);
+    const big = Object.assign(reg.create('math.formula', 0, 0, 'g'), {}); big.data.size = 60; assert.ok(F.fit(big, fake).w > r.w);
+    big.data.tex = '\\bad'; assert.equal(F.fit(big, fake), null);
+  });
+  test('the default formula typesets', () => assert.ok(F.fit(reg.create('math.formula', 0, 0, 'h'), fake)));
+  test('validity: size and colour and length', () => {
+    for (const d of [{ size: 5 }, { size: 500 }, { size: 20.5 }, { size: 'x' }, { color: 'red' }, { tex: 'x'.repeat(601) }]) assert.ok(!reg.validObj(make('math.formula', d)), JSON.stringify(d));
+    assert.ok(reg.validObj(make('math.formula', { tex: '', size: 12 })));
+  });
+  test('settings: size is clamped to whole numbers', () => { const it = reg.create('math.formula', 0, 0, 'f'); assert.equal(reg.setField(it, 'size', 500).data.size, 120); assert.equal(reg.setField(it, 'size', '33,6').data.size, 34); });
+  test('the tex field offers the symbol palette, the calculator field the keypad', () => {
+    assert.ok(reg.kind('math.formula').fields.find(f => f.key === 'tex').symbols); assert.ok(reg.kind('math.calc').fields.find(f => f.key === 'expr').keypad);
+    const h = reg.helper('math.symbols'); assert.ok(h.CATEGORIES.length >= 8); assert.equal(typeof h.insert, 'function'); assert.ok(h.KEYPAD.basic.length >= 20);
+  });
 });

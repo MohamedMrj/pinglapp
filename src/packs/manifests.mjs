@@ -5,8 +5,9 @@ const L = (en, sv) => ({ en, sv });
 export const PACKS = [
   {
     id: 'math', name: L('Mathematics & Teaching', 'Matematik & undervisning'), icon: 'math',
-    description: L('Function graphs, number lines, fractions and a calculator.', 'Funktionsgrafer, tallinjer, bråk och en kalkylator.'),
+    description: L('Formulas, function graphs, number lines, fractions and a calculator.', 'Formler, funktionsgrafer, tallinjer, bråk och en kalkylator.'),
     tools: [
+      { id: 'formula', kind: 'math.formula', label: L('Formula', 'Formel') },
       { id: 'graph', kind: 'math.graph', label: L('Function graph', 'Funktionsgraf') }, { id: 'numberline', kind: 'math.numberline', label: L('Number line', 'Tallinje') },
       { id: 'fraction', kind: 'math.fraction', label: L('Fraction', 'Bråk') }, { id: 'calc', kind: 'math.calc', label: L('Calculator', 'Kalkylator') },
     ],
@@ -16,7 +17,7 @@ export const PACKS = [
 export const THEMES = [
   { id: 'general', name: L('General', 'Allmän'), description: L('The classic whiteboard.', 'Den vanliga tavlan.'), packs: [], tools: [] },
   { id: 'math', name: L('Mathematics & Teaching', 'Matematik & undervisning'), description: L('A board for teaching and doing maths.', 'En tavla för att undervisa i och räkna matematik.'),
-    packs: ['math'], tools: ['math.graph', 'math.calc', 'math.numberline', 'math.fraction'] },
+    packs: ['math'], tools: ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction'] },
 ];
 
 export function registerManifests(reg) { for (const p of PACKS) reg.registerPack(p); for (const t of THEMES) reg.registerTheme(t); return reg; }
