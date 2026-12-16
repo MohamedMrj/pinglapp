@@ -322,3 +322,40 @@ test('the keypad and palette close when the selection moves away', async () => {
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
+
+test('tools can be pinned and hidden, and a workspace saved and used on another board', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  // right-click a tool: pin it to the top
+  await h.click('[data-wb-ptool="math.protractor"]', { button: 'right' });
+  await h.click('#pop button:has-text("Pin to top")');
+  assert.equal((await ptools(h))[0], 'math.protractor');
+  // the list: hide the calculator, keep the rest
+  await h.click('#wbThemeBtn'); await h.click('#pop button:has-text("Customise tools")');
+  await h.waitForSelector('#wbToolsPanel:not([hidden])');
+  await h.uncheck('[data-wb-tp="show"][data-id="math.calc"]');
+  assert.ok(!(await ptools(h)).includes('math.calc'));
+  assert.equal(await h.getAttribute('[data-wb-tp="pin"][data-id="math.protractor"]', 'aria-pressed'), 'true');
+  // save the workspace, then a new general board takes it over in one click
+  await h.fill('#wbTpName', 'Geometry lesson'); await h.press('#wbTpName', 'Enter');
+  await h.waitForSelector('[data-wb-tp="apply"][data-name="Geometry lesson"]');
+  await h.keyboard.press('Escape');
+  assert.ok(await h.locator('#wbToolsPanel').isHidden());
+  await h.evaluate(() => { wbSetPrefs({ pinned: [], hidden: [], presets: wbPackPrefs().presets }); });
+  await h.evaluate(() => wbSetTheme('general'));
+  assert.deepEqual(await ptools(h), []);
+  await h.click('#wbThemeBtn'); await h.click('#pop button:has-text("Customise tools")');
+  await h.click('[data-wb-tp="apply"][data-name="Geometry lesson"]');
+  assert.equal(await h.evaluate(() => wb.board.theme), 'math');
+  const after = await ptools(h);
+  assert.equal(after[0], 'math.protractor'); assert.ok(!after.includes('math.calc')); assert.equal(after.length, 7);
+  // it is remembered after a reload; deleting the workspace keeps the board as it is
+  await h.reload(); await h.click('.tabs [data-tab="board"]'); await h.waitForFunction(() => wb.board && wb.board.theme === 'math');
+  assert.equal((await ptools(h))[0], 'math.protractor');
+  await h.click('#wbThemeBtn'); await h.click('#pop button:has-text("Customise tools")');
+  await h.click('[data-wb-tp="del"][data-name="Geometry lesson"]');
+  assert.equal(await h.locator('[data-wb-tp="apply"]').count(), 0);
+  assert.equal(await h.evaluate(() => wb.board.theme), 'math');
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

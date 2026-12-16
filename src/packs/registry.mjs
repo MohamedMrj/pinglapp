@@ -162,19 +162,31 @@ export function createRegistry() {
   reg.cleanPrefs = p => {
     p = isObj(p) ? p : {};
     const presets = (Array.isArray(p.presets) ? p.presets : []).filter(x => isObj(x) && typeof x.name === 'string' && x.name.trim()).slice(0, 12)
-      .map(x => ({ name: x.name.trim().slice(0, 40), theme: themes.has(x.theme) ? x.theme : 'general', packs: (Array.isArray(x.packs) ? x.packs : []).filter(id => packs.has(id)).slice(0, 12), pinned: sane(x.pinned, 40) }));
+      .map(x => ({ name: x.name.trim().slice(0, 40), theme: themes.has(x.theme) ? x.theme : 'general', packs: (Array.isArray(x.packs) ? x.packs : []).filter(id => packs.has(id)).slice(0, 12), pinned: sane(x.pinned, 40), hidden: sane(x.hidden, 80) }));
     return { pinned: sane(p.pinned, 40), hidden: sane(p.hidden, 80), presets };
   };
+  // Pinning a tool shows it first (and un-hides it); hiding a tool takes it out of the toolbar (and un-pins it).
   reg.pin = (prefs, toolId, on) => {
     const p = reg.cleanPrefs(prefs), set = p.pinned.filter(x => x !== toolId);
-    if (on) set.push(toolId);
+    if (on) { set.push(toolId); p.hidden = p.hidden.filter(x => x !== toolId); }
     return Object.assign(p, { pinned: set.slice(0, 40) });
   };
+  reg.hide = (prefs, toolId, on) => {
+    const p = reg.cleanPrefs(prefs), set = p.hidden.filter(x => x !== toolId);
+    if (on) { set.push(toolId); p.pinned = p.pinned.filter(x => x !== toolId); }
+    return Object.assign(p, { hidden: set.slice(-80) });
+  };
+  // Every tool of the board's active packs with the user's choices, for the "customise tools" list (hidden ones included).
+  reg.allTools = (board, prefs = {}) => {
+    const p = reg.cleanPrefs(prefs), shown = reg.toolbar(board, Object.assign({}, p, { hidden: [] }));
+    return shown.map(x => Object.assign({}, x, { pinned: p.pinned.includes(x.id), hidden: p.hidden.includes(x.id) && !p.pinned.includes(x.id) }));
+  };
+  reg.deletePreset = (prefs, name) => { const p = reg.cleanPrefs(prefs); p.presets = p.presets.filter(x => x.name !== name); return p; };
   reg.savePreset = (prefs, name, board) => {
     const p = reg.cleanPrefs(prefs), m = reg.boardMeta(board);
     name = String(name || '').trim().slice(0, 40);
     if (!name) return null;
-    const preset = { name, theme: m.theme, packs: m.stored.filter(id => packs.has(id)), pinned: p.pinned };
+    const preset = { name, theme: m.theme, packs: m.stored.filter(id => packs.has(id)), pinned: p.pinned, hidden: p.hidden };
     p.presets = p.presets.filter(x => x.name !== name).concat([preset]).slice(-12);
     return p;
   };
@@ -182,7 +194,7 @@ export function createRegistry() {
   reg.applyPreset = (prefs, name) => {
     const p = reg.cleanPrefs(prefs), preset = p.presets.find(x => x.name === name);
     if (!preset) return null;
-    return { board: { theme: preset.theme, packs: preset.packs }, prefs: Object.assign({}, p, { pinned: preset.pinned }) };
+    return { board: { theme: preset.theme, packs: preset.packs }, prefs: Object.assign({}, p, { pinned: preset.pinned, hidden: preset.hidden }) };
   };
   return reg;
 }

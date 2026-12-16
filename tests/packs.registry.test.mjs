@@ -140,7 +140,7 @@ describe('user workspace', () => {
     const r = make();
     assert.deepEqual(r.cleanPrefs(null), { pinned: [], hidden: [], presets: [] });
     const p = r.cleanPrefs({ pinned: ['math.graph', 'bad', 5], hidden: 'x', presets: [{ name: ' A ', theme: 'zzz', packs: ['math', 'nope'], pinned: ['code.block'] }, { name: '' }, 7] });
-    assert.deepEqual(p, { pinned: ['math.graph'], hidden: [], presets: [{ name: 'A', theme: 'general', packs: ['math'], pinned: ['code.block'] }] });
+    assert.deepEqual(p, { pinned: ['math.graph'], hidden: [], presets: [{ name: 'A', theme: 'general', packs: ['math'], pinned: ['code.block'], hidden: [] }] });
   });
   test('pin, unpin and limits', () => {
     const r = make(); let p = r.pin({}, 'math.graph', true); p = r.pin(p, 'code.block', true); p = r.pin(p, 'math.graph', true);
@@ -149,10 +149,27 @@ describe('user workspace', () => {
   test('save and apply a preset; the board objects are not part of it', () => {
     const r = make(), board = { theme: 'teaching', packs: ['code'], items: { a: {} } };
     const p = r.savePreset(r.pin({}, 'code.block', true), 'Lesson', board);
-    assert.deepEqual(p.presets, [{ name: 'Lesson', theme: 'teaching', packs: ['code'], pinned: ['code.block'] }]);
+    assert.deepEqual(p.presets, [{ name: 'Lesson', theme: 'teaching', packs: ['code'], pinned: ['code.block'], hidden: [] }]);
     const applied = r.applyPreset(p, 'Lesson'); assert.deepEqual(applied.board, { theme: 'teaching', packs: ['code'] }); assert.deepEqual(applied.prefs.pinned, ['code.block']);
     assert.equal(r.applyPreset(p, 'nope'), null); assert.equal(r.savePreset({}, '   ', board), null);
     const again = r.savePreset(p, 'Lesson', { theme: 'general' }); assert.equal(again.presets.length, 1); assert.equal(again.presets[0].theme, 'general');
+  });
+  test('hiding and pinning undo each other', () => {
+    const r = make(); let p = r.pin({}, 'math.graph', true);
+    p = r.hide(p, 'math.graph', true); assert.deepEqual([p.pinned, p.hidden], [[], ['math.graph']]);
+    p = r.pin(p, 'math.graph', true); assert.deepEqual([p.pinned, p.hidden], [['math.graph'], []]);
+    p = r.hide(r.hide(p, 'code.block', true), 'code.block', false); assert.deepEqual(p.hidden, []);
+  });
+  test('allTools lists hidden tools too, with the user\'s choices', () => {
+    const r = make(), board = { theme: 'teaching', packs: ['code'] };
+    const list = r.allTools(board, { pinned: ['code.block'], hidden: ['math.graph'] });
+    assert.deepEqual(list.map(x => [x.id, x.pinned, x.hidden]), [['code.block', true, false], ['math.line', false, false], ['math.graph', false, true]]);
+    assert.deepEqual(r.allTools({ theme: 'general' }, {}), []);
+  });
+  test('a preset remembers hidden tools; presets can be deleted', () => {
+    const r = make(), p = r.savePreset(r.hide({}, 'math.graph', true), 'Quiet', { theme: 'teaching' });
+    assert.deepEqual(r.applyPreset(r.hide(p, 'math.graph', false), 'Quiet').prefs.hidden, ['math.graph']);
+    assert.deepEqual(r.deletePreset(p, 'Quiet').presets, []); assert.equal(r.deletePreset(p, 'other').presets.length, 1);
   });
   test('at most 12 presets', () => {
     const r = make(); let p = {}; for (let i = 0; i < 20; i++) p = r.savePreset(p, 'p' + i, {});

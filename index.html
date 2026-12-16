@@ -805,6 +805,18 @@ a.btn { color: var(--ink); text-decoration: none; }
 .wb-f input[type="range"] { width: 90px; }
 .wb-pick { padding: 2px 7px; min-height: 0; font-weight: 600; }
 .wb-picker { right: 12px; bottom: 56px; width: min(340px, calc(100% - 24px)); max-height: min(62%, 440px); display: flex; flex-direction: column; padding: 8px; gap: 6px; overflow: hidden; }
+.wb-tp { left: 64px; top: 12px; width: min(320px, calc(100% - 80px)); max-height: calc(100% - 24px); overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.wb-tp h3 { margin: 0; font-size: .95rem; }
+.wb-tp h4 { margin: 6px 0 0; font-size: .8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.wb-tp-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.wb-tp-row label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.wb-tp-row svg { flex: none; color: var(--muted); }
+.wb-tp-row .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.wb-tp-row .btn[aria-pressed="false"] { filter: grayscale(1); opacity: .4; }
+.wb-tp-row .btn[aria-pressed="false"]:hover, .wb-tp-row .btn[aria-pressed="false"]:focus-visible { opacity: .8; }
+.wb-tp-save { display: flex; gap: 6px; }
+.wb-tp-save .input { flex: 1; min-height: 0; padding: 4px 8px; }
+.wb-tp .hint { margin: 0; font-size: .8rem; color: var(--muted); }
 .wb-pk-head { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 .wb-pk-head .input { flex: 1; min-height: 0; padding: 4px 8px; }
 .wb-pk-tabs { display: flex; flex-wrap: wrap; gap: 3px; }
@@ -1118,6 +1130,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <div class="wb-panel wb-tools" id="wbTools" role="toolbar"></div>
           <div class="wb-panel wb-style" id="wbStyle" hidden></div>
           <div class="wb-panel wb-picker" id="wbPicker" hidden></div>
+          <div class="wb-panel wb-tp" id="wbToolsPanel" role="dialog" aria-labelledby="wbTpTitle" hidden></div>
           <div class="wb-panel wb-zoom">
             <button type="button" data-act="wb-zoom-out" title="Zooma ut (−)" aria-label="Zooma ut" data-i18n-title="wbZoomOut" data-i18n-aria="wbZoomOut">−</button>
             <button type="button" id="wbZoomPct" data-act="wb-zoom-fit" title="Visa allt (Shift+1)" data-i18n-title="wbZoomFit">100%</button>
@@ -6337,6 +6350,10 @@ Object.assign(T.en, {
 const WB_T = {
   en: {
     wbSymbols: 'Symbols', wbKeypad: 'Keypad', wbSearchSymbols: 'Search symbols (integral, alpha …)', wbNoSymbols: 'No symbol found.', wbPickerClose: 'Close', wbScientific: 'Scientific',
+    wbCustomize: 'Customise tools…', wbToolsH: 'Tools', wbPin: 'Pin to top', wbUnpin: 'Unpin', wbHideTool: 'Hide from toolbar',
+    wbToolsHint: 'Ticked tools are shown in the toolbar; pinned ones come first. These choices are kept on this device.', wbNoPackTools: 'This board has no tool packs. Turn one on under Theme.',
+    wbWorkspaces: 'Workspaces', wbWsNone: 'A workspace remembers this board\'s theme, packs and your tool choices, so you can set up the next board the same way.',
+    wbWsName: 'Name, e.g. Algebra lesson', wbWsSave: 'Save', wbWsApply: 'Use', wbWsDelete: 'Delete workspace', wbWsSaved: n => `Workspace "${n}" saved`, wbWsApplied: n => `Workspace "${n}" in use`,
     wbThemeBtn: 'Theme ▾', wbThemeH: 'Board theme', wbPacksH: 'Tool packs', wbPackOffline: 'These tools could not be loaded. Check your connection and try again.',
     wbLedByHost: 'The host is leading: your view follows theirs.', wbViewOnly: 'You can look but not change this board. The host decides who can edit.',
     wbNoLaser: 'The host has switched off the laser pointer for guests.', wbNoImages: 'The host has switched off pictures for guests.',
@@ -6391,6 +6408,10 @@ const WB_T = {
   },
   sv: {
     wbSymbols: 'Symboler', wbKeypad: 'Knappsats', wbSearchSymbols: 'Sök symboler (integral, alfa …)', wbNoSymbols: 'Ingen symbol hittades.', wbPickerClose: 'Stäng', wbScientific: 'Vetenskaplig',
+    wbCustomize: 'Anpassa verktyg…', wbToolsH: 'Verktyg', wbPin: 'Fäst överst', wbUnpin: 'Lossa', wbHideTool: 'Dölj i verktygsfältet',
+    wbToolsHint: 'Ikryssade verktyg visas i verktygsfältet; fästa verktyg kommer först. Valen sparas på den här enheten.', wbNoPackTools: 'Tavlan har inga verktygspaket. Slå på ett under Tema.',
+    wbWorkspaces: 'Arbetsytor', wbWsNone: 'En arbetsyta kommer ihåg tavlans tema, paket och dina verktygsval, så att nästa tavla kan ställas in likadant.',
+    wbWsName: 'Namn, t.ex. Algebralektion', wbWsSave: 'Spara', wbWsApply: 'Använd', wbWsDelete: 'Ta bort arbetsytan', wbWsSaved: n => `Arbetsytan "${n}" sparad`, wbWsApplied: n => `Arbetsytan "${n}" används`,
     wbThemeBtn: 'Tema ▾', wbThemeH: 'Tavlans tema', wbPacksH: 'Verktygspaket', wbPackOffline: 'Verktygen kunde inte laddas. Kontrollera anslutningen och försök igen.',
     wbLedByHost: 'Värden leder: din vy följer värdens.', wbViewOnly: 'Du kan titta men inte ändra tavlan. Värden bestämmer vem som får redigera.',
     wbNoLaser: 'Värden har stängt av laserpekaren för gäster.', wbNoImages: 'Värden har stängt av bilder för gäster.',
@@ -7288,6 +7309,7 @@ document.addEventListener('keydown', e => {
   }
   if (mod) return;
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); wbDelete(sel.map(i => i.id)); return; }
+  if (e.key === 'Escape' && !$('wbToolsPanel').hidden) { wbToolsPanel(false); return; }
   if (e.key === 'Escape' && wb.picker) { wbPickerClose(); return; }
   if (e.key === 'Escape') {
     // Esc first cancels and deselects; with nothing left to cancel, it leaves fullscreen (where the browser didn't already)
@@ -7403,10 +7425,11 @@ function wbPackToolsHtml() {
   const off = !wbCanCreate('obj');
   return '<hr>' + tools.map(x => {
     const label = (x.tool.label && (x.tool.label[lang()] || x.tool.label.en)) || x.tool.id;
-    const icon = WB_PACK_ICON[x.id] ? `<svg viewBox="0 0 21 21" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WB_PACK_ICON[x.id]}</svg>` : esc(label.slice(0, 1));
+    const icon = wbPackIcon(x.id, label);
     return `<button type="button" data-wb-ptool="${esc(x.id)}" title="${esc(label)}" aria-label="${esc(label)}"${off ? ' disabled' : ''}>${icon}</button>`;
   }).join('');
 }
+const wbPackIcon = (id, label) => WB_PACK_ICON[id] ? `<svg viewBox="0 0 21 21" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WB_PACK_ICON[id]}</svg>` : esc(String(label).slice(0, 1));
 const wbPackPrefs = () => { const P = wbPacks(); try { return P ? P.cleanPrefs(JSON.parse(wbStore('ping.wbPackPrefs'))) : {}; } catch (e) { return {}; } };
 // A pack tool puts a new object in the middle of the view and selects it; its settings appear in the bar below.
 async function wbPlacePackTool(toolId) {
@@ -7427,6 +7450,64 @@ async function wbPlacePackTool(toolId) {
 $('wbTools').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-ptool]'); if (b) wbPlacePackTool(b.dataset.wbPtool);
 });
+// Right-click (or long press) on a pack tool: pin, hide or open the full list.
+$('wbTools').addEventListener('contextmenu', e => {
+  const b = e.target.closest('[data-wb-ptool]'), P = wbPacks(); if (!b || !P) return;
+  e.preventDefault();
+  const id = b.dataset.wbPtool, pinned = wbPackPrefs().pinned.includes(id);
+  openPop(b, [[t(pinned ? 'wbUnpin' : 'wbPin'), () => wbSetPrefs(P.pin(wbPackPrefs(), id, !pinned))], [t('wbHideTool'), () => wbSetPrefs(P.hide(wbPackPrefs(), id, true))], [t('wbCustomize'), () => wbToolsPanel(true)]]);
+});
+
+// ---------------------------------------------------------------- customising the pack tools and saved workspaces (kept on this device)
+function wbSetPrefs(p) { if (!p) return; wbStore('ping.wbPackPrefs', JSON.stringify(p)); wbRenderTools(); if (!$('wbToolsPanel').hidden) wbToolsPanel(true); }
+function wbToolsPanel(open) {
+  const box = $('wbToolsPanel'), P = wbPacks();
+  if (!open || !P || !wb.board) { box.hidden = true; box.innerHTML = ''; return; }
+  const prefs = wbPackPrefs(), tools = P.allTools(wb.board, prefs), nm = o => (o && (o[lang()] || o.en)) || '';
+  const act = document.activeElement, keep = act && box.contains(act) ? (act.id ? '#' + act.id : act.dataset.wbTp ? `[data-wb-tp="${act.dataset.wbTp}"]` + (act.dataset.id ? `[data-id="${CSS.escape(act.dataset.id)}"]` : act.dataset.name ? `[data-name="${CSS.escape(act.dataset.name)}"]` : '') : null) : null;
+  const name = $('wbTpName') ? $('wbTpName').value : '';
+  const rows = tools.map(x => {
+    const label = nm(x.tool.label) || x.tool.id;
+    return `<div class="wb-tp-row"><label><input type="checkbox" data-wb-tp="show" data-id="${esc(x.id)}"${x.hidden ? '' : ' checked'}>${wbPackIcon(x.id, label)}<span>${esc(label)}</span></label>` +
+      `<button type="button" class="btn sm ghost" data-wb-tp="pin" data-id="${esc(x.id)}" aria-pressed="${x.pinned}" title="${esc(t(x.pinned ? 'wbUnpin' : 'wbPin'))}" aria-label="${esc(t(x.pinned ? 'wbUnpin' : 'wbPin') + ': ' + label)}">📌</button></div>`;
+  }).join('');
+  const guest = wbGuest();
+  const presets = prefs.presets.map(x => `<div class="wb-tp-row"><span style="flex:1">${esc(x.name)}</span>` +
+    `<button type="button" class="btn sm" data-wb-tp="apply" data-name="${esc(x.name)}">${esc(t('wbWsApply'))}</button>` +
+    `<button type="button" class="btn sm ghost danger" data-wb-tp="del" data-name="${esc(x.name)}" aria-label="${esc(t('wbWsDelete') + ': ' + x.name)}" title="${esc(t('wbWsDelete'))}">✕</button></div>`).join('');
+  box.innerHTML = `<div class="wb-pk-head"><h3 id="wbTpTitle">${esc(t('wbToolsH'))}</h3><button type="button" class="icon-btn" data-wb-tp="close" aria-label="${esc(t('wbPickerClose'))}">✕</button></div>
+    ${rows || `<p class="hint">${esc(t('wbNoPackTools'))}</p>`}
+    ${rows ? `<p class="hint">${esc(t('wbToolsHint'))}</p>` : ''}
+    <h4>${esc(t('wbWorkspaces'))}</h4>
+    ${presets || `<p class="hint">${esc(t('wbWsNone'))}</p>`}
+    ${guest ? '' : `<form class="wb-tp-save" data-wb-tp="saveform"><input class="input" id="wbTpName" maxlength="40" placeholder="${esc(t('wbWsName'))}" aria-label="${esc(t('wbWsName'))}" autocomplete="off" value="${esc(name)}"><button type="submit" class="btn sm">${esc(t('wbWsSave'))}</button></form>`}`;
+  box.hidden = false;
+  const back = keep && box.querySelector(keep); if (back) back.focus(); else if (keep) box.querySelector('[data-wb-tp="close"]').focus();    // focus never falls out of the panel
+}
+$('wbToolsPanel').addEventListener('click', e => {
+  const b = e.target.closest('button[data-wb-tp]'), P = wbPacks(); if (!b || !P) return;
+  const k = b.dataset.wbTp;
+  if (k === 'close') wbToolsPanel(false);
+  else if (k === 'pin') wbSetPrefs(P.pin(wbPackPrefs(), b.dataset.id, b.getAttribute('aria-pressed') !== 'true'));
+  else if (k === 'del') wbSetPrefs(P.deletePreset(wbPackPrefs(), b.dataset.name));
+  else if (k === 'apply') {
+    const r = P.applyPreset(wbPackPrefs(), b.dataset.name); if (!r) return;
+    if (!wbGuest()) wbApplyMeta(r.board);              // guests only take the tool choices; the board's theme is the host's
+    wbSetPrefs(r.prefs); toast(t('wbWsApplied', b.dataset.name));
+  }
+});
+$('wbToolsPanel').addEventListener('change', e => {
+  const el = e.target.closest('input[data-wb-tp="show"]'), P = wbPacks();
+  if (el && P) wbSetPrefs(P.hide(wbPackPrefs(), el.dataset.id, !el.checked));
+});
+$('wbToolsPanel').addEventListener('submit', e => {
+  e.preventDefault();
+  const P = wbPacks(), inp = $('wbTpName'); if (!P || !inp || !wb.board || wbGuest()) return;
+  const name = inp.value.trim(); if (!name) { inp.focus(); return; }
+  const p = P.savePreset(wbPackPrefs(), name, wb.board); if (!p) return;
+  inp.value = ''; wbSetPrefs(p); toast(t('wbWsSaved', name));
+});
+$('wbToolsPanel').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wbToolsPanel(false); } });
 
 // ---------------------------------------------------------------- theme and packs menu
 function wbThemeMenu(anchor) {
@@ -7437,12 +7518,14 @@ function wbThemeMenu(anchor) {
   for (const th of P.themes()) items.push([(th.id === m.theme ? '● ' : '○ ') + nm(th), () => wbSetTheme(th.id)]);
   items.push([t('wbPacksH'), () => { }, {}]);
   for (const pk of P.packs()) items.push([(m.stored.includes(pk.id) || P.theme(m.theme).packs.includes(pk.id) ? '☑ ' : '☐ ') + nm(pk), () => wbTogglePack(pk.id, !m.stored.includes(pk.id))]);
+  items.push([t('wbCustomize'), () => wbToolsPanel(true)]);
   openPop(anchor, items);
 }
 function wbApplyMeta(meta) {
   wb.board.theme = meta.theme; wb.board.packs = meta.packs;
   if (wbHosting()) wb.net.all({ k: 'theme', theme: wb.board.theme, packs: wb.board.packs });
   wbChanged(); wbRenderTools(); wbEnsureBoardPacks();
+  if (!$('wbToolsPanel').hidden) wbToolsPanel(true);
 }
 function wbSetTheme(id) { const P = wbPacks(); if (P && wb.board && !wbGuest()) wbApplyMeta(P.setTheme(wb.board, id)); }
 function wbTogglePack(id, on) { const P = wbPacks(); if (P && wb.board && !wbGuest()) wbApplyMeta(P.setPack(wb.board, id, on)); }

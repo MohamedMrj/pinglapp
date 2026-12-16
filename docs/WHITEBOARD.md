@@ -64,8 +64,15 @@ Field options a kind can use: `row` (fields on the same row), `slider`, `int`, `
 different labels, e.g. "r (radius)" for circles), and on the kind `fit(it, measure)` with `fitKeys` (resize the object to its content when
 one of those fields changes).
 
+## Customising tools and workspaces
+
+Right-click a pack tool to pin it to the top or hide it; Theme ▸ "Customise tools…" opens the full list (tick to show, 📌 to pin) and the
+saved workspaces. A workspace stores the board's theme, its extra packs and the user's pinned and hidden tools (never board content); "Use"
+applies it to the current board (guests only take the tool choices). Everything is kept per device in `localStorage['ping.wbPackPrefs']`,
+cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Registry API: `pin`, `hide`, `allTools`, `savePreset`,
+`applyPreset`, `deletePreset`.
+
 ## Not done yet (see ROADMAP.md)
 
 Constructions with points you drag (interactive geometry), equation solving, exercises with
-hidden answers, the other nine packs, roles and capabilities with server-side enforcement, toolbar pinning and presets UI
-(the registry already supports pinned tools and presets), handwriting recognition, optional AI.
+hidden answers, the other nine packs, roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
