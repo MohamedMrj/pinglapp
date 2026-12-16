@@ -8,6 +8,7 @@ import * as symbols from '../../math/symbols.mjs';
 import * as geo from '../../math/geometry.mjs';
 import { solve as solveEq, SolveError } from '../../math/solve.mjs';
 import { solveSystem } from '../../math/system.mjs';
+import * as con from '../../math/construct.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -526,7 +527,156 @@ const systemKind = {
   draw(c, it, ctx) { drawSteps(c, it, ctx, systemLines, it.data.eqs); },
 };
 
-export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind];
+// ---------------------------------------------------------------- geometry construction (drag the free points)
+const CON_ERRORS = {
+  en: { syntax: 'can’t read “{a}”', func: 'unknown command “{a}”', unknown: 'unknown name {a}', type: '{a} is the wrong sort of object here', args: 'needs {a} names',
+    dup: '{a} is already used', coords: 'write a point as (x, y), not “{a}”', radius: 'the radius must be above 0', which: 'choose intersection point 1 or 2',
+    needname: 'give the point a name, e.g. M = {a}(…)', nested: 'name each step on its own line, e.g. l = line(A, B)', limit: 'at most {a} objects' },
+  sv: { syntax: 'kan inte läsa ”{a}”', func: 'okänt kommando ”{a}”', unknown: 'okänt namn {a}', type: '{a} är fel sorts objekt här', args: 'behöver {a} namn',
+    dup: '{a} används redan', coords: 'skriv en punkt som (x, y), inte ”{a}”', radius: 'radien måste vara större än 0', which: 'välj skärningspunkt 1 eller 2',
+    needname: 'ge punkten ett namn, t.ex. M = {a}(…)', nested: 'namnge varje steg på en egen rad, t.ex. l = linje(A, B)', limit: 'högst {a} objekt' },
+};
+const CON_TEXT = { en: { line: 'Line', none: 'Not there now: ', area: 'Area ' }, sv: { line: 'Rad', none: 'Finns inte just nu: ', area: 'Area ' } };
+const D_ = 180 / Math.PI, SNAPS = ['0', '0.1', '0.5', '1'];
+const CON_PAD = { l: 10, r: 10, t: 10, b: 10 };
+const conCache = new Map();
+function conBuild(src) {
+  src = src || '';
+  if (conCache.has(src)) return conCache.get(src);
+  const r = con.build(src);
+  if (conCache.size > 100) conCache.clear();
+  conCache.set(src, r); return r;
+}
+// The figure's box on the board and the mapping to it. Both axes use one scale (circles stay round): the window the
+// user chose is centred and the shorter direction gets more room.
+function conView(it) {
+  const d = it.data, box = { x: it.x + CON_PAD.l, y: it.y + CON_PAD.t, w: Math.max(10, it.w - CON_PAD.l - CON_PAD.r), h: Math.max(10, it.h - CON_PAD.t - CON_PAD.b) };
+  const win = cleanWindow({ xmin: d.xmin, xmax: d.xmax, ymin: d.ymin, ymax: d.ymax });
+  const s = Math.min(box.w / (win.xmax - win.xmin), box.h / (win.ymax - win.ymin));
+  const cx = (win.xmin + win.xmax) / 2, cy = (win.ymin + win.ymax) / 2, hw = box.w / s / 2, hh = box.h / s / 2;
+  const w = { xmin: cx - hw, xmax: cx + hw, ymin: cy - hh, ymax: cy + hh };
+  return { box, win: w, vp: viewport(box, w.xmin, w.xmax, w.ymin, w.ymax) };
+}
+const conNum = (v, locale, dp = 2) => { const s = String(Math.round(v * 10 ** dp) / 10 ** dp); return (locale === 'sv' ? s.replace('.', ',') : s).replace(/^-/, '−'); };
+
+const construct = {
+  id: 'math.construct', pack: 'math', version: 1, label: L('Geometry construction', 'Geometrisk konstruktion'),
+  defaults: () => ({ w: 520, h: 420, data: {
+    src: 'A = (0, 0)\nB = (4, 0)\nC = (1, 3)\ntriangle(A, B, C)\nM = midpoint(A, B)\nsegment(M, C)\nangle(B, A, C)',
+    labels: true, lengths: true, areas: false, grid: true, axes: false, snap: '0.5', xmin: -1, xmax: 6, ymin: -1, ymax: 4 } }),
+  fields: [
+    { row: 0, key: 'src', type: 'textarea', code: true, rows: 7, maxLength: con.MAX_SRC,
+      label: L('Construction, one step a line, e.g. C = (1, 3) or triangle(A, B, C). Drag the blue points.', 'Konstruktion, ett steg per rad, t.ex. C = (1, 3) eller triangel(A, B, C). Dra i de blå punkterna.') },
+    { row: 1, key: 'labels', type: 'bool', label: L('Names', 'Namn') }, { row: 1, key: 'lengths', type: 'bool', label: L('Lengths', 'Längder') },
+    { row: 1, key: 'areas', type: 'bool', label: L('Areas', 'Areor') }, { row: 1, key: 'grid', type: 'bool', label: L('Grid', 'Rutnät') }, { row: 1, key: 'axes', type: 'bool', label: L('Axes', 'Axlar') },
+    { row: 2, key: 'snap', type: 'select', options: SNAPS, labels: { en: { 0: 'Free', 0.1: '0.1', 0.5: '0.5', 1: '1' }, sv: { 0: 'Fritt', 0.1: '0,1', 0.5: '0,5', 1: '1' } }, label: L('Points snap to', 'Punkter fäster mot') },
+    { row: 2, key: 'xmin', type: 'number', min: -1e6, max: 1e6, label: L('x min', 'x min') }, { row: 2, key: 'xmax', type: 'number', min: -1e6, max: 1e6, label: L('x max', 'x max') },
+    { row: 2, key: 'ymin', type: 'number', min: -1e6, max: 1e6, label: L('y min', 'y min') }, { row: 2, key: 'ymax', type: 'number', min: -1e6, max: 1e6, label: L('y max', 'y max') },
+  ],
+  validate: d => (d.src == null || str(d.src, con.MAX_SRC)) && ['labels', 'lengths', 'areas', 'grid', 'axes'].every(k => bool(d[k])) &&
+    (d.snap == null || SNAPS.includes(d.snap)) && ['xmin', 'xmax', 'ymin', 'ymax'].every(k => d[k] == null || num(d[k], 1e6)),
+  // The free points that can be dragged, where they are on the board.
+  handles(it) {
+    const { box, vp } = conView(it), out = [];
+    for (const o of con.freePoints(conBuild(it.data.src))) {
+      const x = vp.X(o.p[0]), y = vp.Y(o.p[1]);
+      if (x >= box.x - 0.5 && x <= box.x + box.w + 0.5 && y >= box.y - 0.5 && y <= box.y + box.h + 0.5) out.push({ id: o.name, x, y });
+    }
+    return out;
+  },
+  // Point `id` dragged to board position (x, y): kept inside the figure, snapped, written back into its own line.
+  moveHandle(it, id, x, y, opts = {}) {
+    const { box, win, vp } = conView(it), step = Number(it.data.snap ?? '0.5') || 0;
+    x = Math.max(box.x, Math.min(box.x + box.w, x)); y = Math.max(box.y, Math.min(box.y + box.h, y));
+    // snapped to the nearest step that is still inside the figure, so a point dragged to the edge can be grabbed again
+    const inside = (v, lo, hi) => (step ? Math.max(Math.ceil(lo / step - 1e-9) * step, Math.min(Math.floor(hi / step + 1e-9) * step, con.snapTo(v, step))) : v);
+    let px = inside(vp.x(x), win.xmin, win.xmax), py = inside(vp.y(y), win.ymin, win.ymax);
+    if (step) { px = +px.toFixed(4); py = +py.toFixed(4); } else { px = +px.toFixed(2); py = +py.toFixed(2); }
+    const src = con.movePoint(it.data.src, id, px, py, opts.locale);
+    if (src == null || src.length > con.MAX_SRC) return false;
+    it.data.src = src;
+  },
+  draw(c, it, ctx) {
+    card(c, it, ctx);
+    const d = it.data, loc = ctx.locale === 'sv' ? 'sv' : 'en', { box, win, vp } = conView(it), res = conBuild(d.src);
+    const ink = ctx.col('#1e1e1e'), faint = ctx.col('#e9ecef'), mid = ctx.col('#868e96'), blue = ctx.col('#1971c2'), green = ctx.col('#2f9e44'), orange = ctx.col('#e8590c');
+    const P = p => [vp.X(p[0]), vp.Y(p[1])];
+    c.save(); c.beginPath(); c.rect(box.x, box.y, box.w, box.h); c.clip();
+    if (d.grid !== false) {
+      const st = niceStep(win.xmax - win.xmin, box.w / 40);
+      c.strokeStyle = faint; c.lineWidth = 1; c.beginPath();
+      for (const v of ticks(win.xmin, win.xmax, st)) { c.moveTo(vp.X(v), box.y); c.lineTo(vp.X(v), box.y + box.h); }
+      for (const v of ticks(win.ymin, win.ymax, st)) { c.moveTo(box.x, vp.Y(v)); c.lineTo(box.x + box.w, vp.Y(v)); }
+      c.stroke();
+    }
+    if (d.axes) {
+      c.strokeStyle = mid; c.lineWidth = 1.2; c.beginPath(); c.moveTo(box.x, vp.Y(0)); c.lineTo(box.x + box.w, vp.Y(0)); c.moveTo(vp.X(0), box.y); c.lineTo(vp.X(0), box.y + box.h); c.stroke();
+    }
+    const reach = box.w + box.h + Math.hypot(box.w, box.h) * 2;
+    const labelAt = (s, x, y, color, size = 13, align = 'center', base = 'middle') => {
+      c.font = `${size}px ${ctx.font}`; const w = c.measureText(s).width;
+      c.fillStyle = ctx.bg; c.globalAlpha = 0.85; c.fillRect(align === 'center' ? x - w / 2 - 2 : align === 'left' ? x - 2 : x - w - 2, y - size / 2 - 1, w + 4, size + 2); c.globalAlpha = 1;
+      text(c, s, x, y, size, color, ctx, align, base);
+    };
+    const live = res.objects.filter(o => !o.undef);
+    // filled shapes first, then curves and lines, then angles, then points on top
+    for (const o of live) if (o.t === 'G') {
+      const q = o.pts.map(P); c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath();
+      c.fillStyle = blue; c.globalAlpha = 0.1; c.fill(); c.globalAlpha = 1; c.strokeStyle = blue; c.lineWidth = 2; c.stroke();
+    }
+    for (const o of live) if (o.t === 'C') { const [x, y] = P(o.c); c.strokeStyle = green; c.lineWidth = 2; c.beginPath(); c.arc(x, y, o.r * vp.sx, 0, Math.PI * 2); c.stroke(); }
+    for (const o of live) if (o.t === 'L') {
+      const a = P(o.a), b = P(o.b), L0 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L0, (b[1] - a[1]) / L0];
+      const from = o.mode === 'line' ? [a[0] - u[0] * reach, a[1] - u[1] * reach] : a, to = o.mode === 'seg' ? b : [a[0] + u[0] * reach, a[1] + u[1] * reach];
+      c.strokeStyle = o.mode === 'seg' ? ink : mid; c.lineWidth = o.mode === 'seg' ? 2 : 1.5; c.beginPath(); c.moveTo(from[0], from[1]); c.lineTo(to[0], to[1]); c.stroke();
+    }
+    // lengths: of segments and of polygon sides, each side once
+    if (d.lengths !== false) {
+      const seen = new Set(), side = (p, q, key) => {
+        if (seen.has(key)) return; seen.add(key);
+        const a = P(p), b = P(q), n = [b[1] - a[1], a[0] - b[0]], nl = Math.hypot(n[0], n[1]) || 1;
+        labelAt(conNum(con.dist(p, q), loc), (a[0] + b[0]) / 2 + n[0] / nl * 12, (a[1] + b[1]) / 2 + n[1] / nl * 12, mid, 12);
+      };
+      const key = (x, y) => [x, y].sort().join('|');
+      for (const o of live) {
+        if (o.t === 'L' && o.mode === 'seg') side(o.a, o.b, key(...o.ends));
+        if (o.t === 'G') o.pts.forEach((p, i) => side(p, o.pts[(i + 1) % o.pts.length], key(o.names[i], o.names[(i + 1) % o.names.length])));
+      }
+    }
+    if (d.areas) for (const o of live) if (o.t === 'G') {
+      const q = o.pts.map(P), cx = q.reduce((s, p) => s + p[0], 0) / q.length, cy = q.reduce((s, p) => s + p[1], 0) / q.length;
+      labelAt(CON_TEXT[loc].area + conNum(Math.abs(con.area(o.pts)), loc), cx, cy, blue, 12);
+    }
+    for (const o of live) if (o.t === 'A') {
+      const [x, y] = P(o.b), a1 = -Math.atan2(o.a[1] - o.b[1], o.a[0] - o.b[0]), r = 22;
+      c.strokeStyle = orange; c.fillStyle = orange; c.lineWidth = 1.6;
+      if (Math.abs(o.deg - 90) < 1e-6 || Math.abs(o.deg - 270) < 1e-6) {
+        const s = 11, ua = [Math.cos(a1), Math.sin(a1)], dir = o.deg < 180 ? -1 : 1, ub = [Math.cos(a1 + dir * Math.PI / 2), Math.sin(a1 + dir * Math.PI / 2)];
+        c.beginPath(); c.moveTo(x + ua[0] * s, y + ua[1] * s); c.lineTo(x + (ua[0] + ub[0]) * s, y + (ua[1] + ub[1]) * s); c.lineTo(x + ub[0] * s, y + ub[1] * s); c.stroke();
+      } else {
+        c.globalAlpha = 0.15; c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, a1, a1 - o.deg / D_, true); c.closePath(); c.fill(); c.globalAlpha = 1;
+        c.beginPath(); c.arc(x, y, r, a1, a1 - o.deg / D_, true); c.stroke();
+      }
+      const mid1 = a1 - o.deg / D_ / 2;
+      labelAt(conNum(o.deg, loc, 1) + '°', x + Math.cos(mid1) * (r + 16), y + Math.sin(mid1) * (r + 16), orange, 12);
+    }
+    for (const o of live) if (o.t === 'P') {
+      const [x, y] = P(o.p);
+      c.beginPath(); c.arc(x, y, o.free ? 5.5 : 4, 0, Math.PI * 2);
+      c.fillStyle = o.free ? blue : ink; c.fill(); c.strokeStyle = ctx.bg; c.lineWidth = 1.5; c.stroke();
+      if (d.labels !== false && !o.name.startsWith('#')) labelAt(o.name, x + 8, y - 10, o.free ? blue : ink, 15, 'left');
+    }
+    c.restore();
+    // what can't be shown: errors by line, then the named points that don't exist right now (e.g. circles that don't meet)
+    const notes = res.errors.slice(0, 3).map(e => ({ s: `${CON_TEXT[loc].line} ${e.line}: ${(CON_ERRORS[loc][e.code] || e.code).replace('{a}', e.arg)}`, col: ctx.col('#e03131') }));
+    if (res.errors.length > 3) notes.push({ s: `+${res.errors.length - 3}`, col: ctx.col('#e03131') });
+    const gone = res.objects.filter(o => o.undef && !o.name.startsWith('#')).map(o => o.name);
+    if (gone.length) notes.push({ s: CON_TEXT[loc].none + gone.slice(0, 8).join(', ') + (gone.length > 8 ? ' …' : ''), col: mid });
+    notes.reverse().forEach((n, i) => labelAt(n.s, box.x + 4, box.y + box.h - 9 - i * 16, n.col, 12, 'left'));
+  },
+};
+
+export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind, construct];
 export function register(reg) {
   for (const k of KINDS) reg.registerKind(k);
   reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });

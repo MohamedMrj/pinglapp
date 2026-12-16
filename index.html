@@ -6754,8 +6754,16 @@ function wbHandles() {
   const items = wbItems(), list = [...wb.sel].map(id => items[id]).filter(Boolean);
   if (!list.length || list.some(i => i.locked || !wbEditable(i))) return [];
   if (list.length === 1 && Board.isLine(list[0])) return Board.ends(list[0], items).map((p, i) => ({ k: 'end', i, p: wbToScreen(p[0], p[1]) }));
-  const b = Board.unionBounds(list, items), [x0, y0] = wbToScreen(b.x, b.y), [x1, y1] = wbToScreen(b.x + b.w, b.y + b.h);
-  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((p, i) => ({ k: 'corner', i, p }));
+  const b = Board.unionBounds(list, items), [x0, y0] = wbToScreen(b.x, b.y), [x1, y1] = wbToScreen(b.x + b.w, b.y + b.h), P = wbPacks();
+  const pts = list.length === 1 && list[0].type === 'obj' && P ? P.handles(list[0]).map(h => ({ k: 'pt', id: list[0].id, h: h.id, p: wbToScreen(h.x, h.y) })) : [];
+  return pts.concat([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((p, i) => ({ k: 'corner', i, p })));
+}
+// A point inside a board object that can be dragged straight away (a construction's free point), under the pointer.
+function wbPointHandleAt(p, sx, sy) {
+  const it = wbTopAt(p), P = wbPacks();
+  if (!it || it.type !== 'obj' || !P || it.locked || !wbEditable(it)) return null;
+  const h = P.handles(it).find(h => { const q = wbToScreen(h.x, h.y); return Math.hypot(q[0] - sx, q[1] - sy) < 11; });
+  return h ? { k: 'pt', id: it.id, h: h.id } : null;
 }
 function wbRender() {
   wbQueued = false;
@@ -6785,7 +6793,11 @@ function wbRender() {
   if (sb && !wb.editing) {
     const [x, y] = wbToScreen(sb.x, sb.y);
     c.strokeStyle = P.sel; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.strokeRect(x - 4, y - 4, sb.w * v.z + 8, sb.h * v.z + 8); c.setLineDash([]);
-    for (const h of wbHandles()) { c.fillStyle = P.bg; c.strokeStyle = P.sel; c.beginPath(); c.rect(h.p[0] - 5, h.p[1] - 5, 10, 10); c.fill(); c.stroke(); }
+    for (const h of wbHandles()) {
+      c.strokeStyle = P.sel; c.beginPath();
+      if (h.k === 'pt') { c.lineWidth = 2; c.arc(h.p[0], h.p[1], 9, 0, Math.PI * 2); c.stroke(); c.lineWidth = 1.5; continue; }     // a ring around a point you can drag
+      c.fillStyle = P.bg; c.rect(h.p[0] - 5, h.p[1] - 5, 10, 10); c.fill(); c.stroke();
+    }
     if ([...wb.sel].some(id => items[id] && items[id].locked)) { c.font = `14px ${WB_FONT}`; c.fillText('🔒', x - 4, y - 10); }
   }
   if (wb.act && wb.act.k === 'band') {
@@ -7063,7 +7075,12 @@ cv.addEventListener('pointerdown', e => {
     wb.act = { k: 'laser' }; wbLaserAdd(p); return;
   }
   if (tool === 'select') {
-    const h = wbHandles().find(h => Math.hypot(h.p[0] - sx, h.p[1] - sy) < 9);
+    const h = wbHandles().find(h => Math.hypot(h.p[0] - sx, h.p[1] - sy) < (h.k === 'pt' ? 11 : 9)) || wbPointHandleAt(p, sx, sy);
+    if (h && h.k === 'pt') {
+      wb.sel = new Set([h.id]);
+      wb.act = { k: 'pt', id: h.id, h: h.h, orig: { [h.id]: Board.clone(items[h.id]) }, moved: false };
+      wbRenderStyle(); wbDraw(); return;
+    }
     if (h) {
       const orig = {}; for (const id of wb.sel) orig[id] = Board.clone(items[id]);
       wb.act = h.k === 'end' ? { k: 'end', i: h.i, id: [...wb.sel][0], orig } : { k: 'scale', i: h.i, b: wbSelBounds(), orig, shift: e.shiftKey };
@@ -7114,7 +7131,11 @@ cv.addEventListener('pointermove', e => {
   const p = wbPt(e), [sx, sy] = wbLocal(e), items = wbItems(), a = wb.act;
   wbCursorSend(p);
   if (wb.pointers.has(e.pointerId)) wb.pointers.set(e.pointerId, [sx, sy]);
-  if (!a) { cv.style.cursor = wb.tool === 'select' && wbHandles().some(h => Math.hypot(h.p[0] - sx, h.p[1] - sy) < 9) ? 'nwse-resize' : ''; return; }
+  if (!a) {
+    if (wb.tool !== 'select') { cv.style.cursor = ''; return; }
+    const h = wbHandles().find(h => Math.hypot(h.p[0] - sx, h.p[1] - sy) < (h.k === 'pt' ? 11 : 9)) || wbPointHandleAt(p, sx, sy);
+    cv.style.cursor = !h ? '' : h.k === 'pt' ? 'grab' : 'nwse-resize'; return;
+  }
   switch (a.k) {
     case 'pinch': {
       if (wb.pointers.size < 2) return;
@@ -7177,6 +7198,12 @@ cv.addEventListener('pointermove', e => {
       }
       wbLive([it.id]); break;
     }
+    case 'pt': {                                     // a construction's free point: its own line in the text changes
+      const it = items[a.id], P = wbPacks(); if (!it || !P) break;
+      const next = P.moveHandle(it, a.h, p[0], p[1], { locale: lang() });
+      if (next && JSON.stringify(next.data) !== JSON.stringify(it.data)) { items[a.id] = next; a.moved = true; wbLive([a.id]); }
+      break;
+    }
     case 'erase': wbEraseAt(p); break;
     case 'laser': wbLaserAdd(p); break;
   }
@@ -7193,6 +7220,7 @@ function wbPointerEnd(e) {
   switch (a.k) {
     case 'move': if (a.moved) wbCommit(a.orig); break;
     case 'scale': wbCommit(a.orig); break;
+    case 'pt': if (a.moved) wbCommit(a.orig); break;
     case 'end': {
       const it = items[a.id];
       if (it && wb.snap) { if (a.i === 0) it.from = wb.snap; else it.to = wb.snap; }
@@ -7256,7 +7284,7 @@ function wbCancelAct() {
   if (!a) return;
   const items = wbItems();
   if ((a.k === 'draw' || a.k === 'shape') && items[a.id]) { delete items[a.id]; wbSendOps([{ t: 'del', id: a.id }]); }
-  if (['move', 'scale', 'end'].includes(a.k)) { for (const [id, o] of Object.entries(a.orig)) items[id] = o; wbSendOps(Object.values(a.orig).map(item => ({ t: 'put', item }))); }
+  if (['move', 'scale', 'end', 'pt'].includes(a.k)) { for (const [id, o] of Object.entries(a.orig)) items[id] = o; wbSendOps(Object.values(a.orig).map(item => ({ t: 'put', item }))); }
   wb.erasing.clear(); wb.snap = null; wbDraw();
 }
 cv.addEventListener('dblclick', e => {
@@ -7436,7 +7464,7 @@ const WB_PACK_ICON = {
   'story.arc': '<path d="M2.5 16c3 0 4-9 8-9s5 7 8 7"/><circle cx="10.5" cy="7" r="1.4" fill="currentColor"/>', 'story.palette': '<path d="M10.5 3a7.5 7.5 0 1 0 0 15c1.2 0 1.6-1 1.1-2-.6-1.1.2-2.2 1.4-2.2H15a3.5 3.5 0 0 0 3.5-3.5c0-4.1-3.6-7.3-8-7.3z"/><circle cx="7" cy="9" r="1" fill="currentColor"/><circle cx="10.5" cy="6.5" r="1" fill="currentColor"/><circle cx="14" cy="9" r="1" fill="currentColor"/>',
   'learn.cards': '<rect x="5" y="5.5" width="13" height="9.5" rx="1.5"/><path d="M3 12.5V4.5A1.5 1.5 0 0 1 4.5 3H14"/>', 'learn.timeline': '<path d="M2.5 13h16"/><circle cx="5.5" cy="13" r="1.5" fill="currentColor"/><circle cx="11" cy="13" r="1.5" fill="currentColor"/><circle cx="16" cy="13" r="1.5" fill="currentColor"/><path d="M5.5 11V6M11 11V8M16 11V5"/>',
   'learn.cornell': '<rect x="3" y="2.5" width="15" height="16" rx="1.5"/><path d="M3 6h15M7.5 6v9M3 15h15"/>',
-  'math.solve': '<path d="M3 7.5h6M3 13.5h6M12 5l6 11M18 5l-6 11"/>', 'math.system': '<path d="M6 3.5c-2 0-2 1.5-2 3.5s-1.5 3.5-2 3.5c.5 0 2 1.5 2 3.5s0 3.5 2 3.5"/><path d="M9 7.5h9M9 14h9"/>',
+  'math.solve': '<path d="M3 7.5h6M3 13.5h6M12 5l6 11M18 5l-6 11"/>', 'math.construct': '<path d="M4 17 10 4l7 13z"/><circle cx="4" cy="17" r="1.6"/><circle cx="10" cy="4" r="1.6"/><circle cx="17" cy="17" r="1.6"/>', 'math.system': '<path d="M6 3.5c-2 0-2 1.5-2 3.5s-1.5 3.5-2 3.5c.5 0 2 1.5 2 3.5s0 3.5 2 3.5"/><path d="M9 7.5h9M9 14h9"/>',
   'math.protractor': '<path d="M3 16.5a7.5 7.5 0 0 1 15 0z"/><path d="M10.5 16.5v-3M5.6 14.4l1.6-1.4M15.4 14.4l-1.6-1.4"/>', 'math.calc': '<rect x="4.5" y="3" width="12" height="15" rx="1.8"/><path d="M7 6.5h7M7.5 10h1M10.5 10h1M13.5 10h0M7.5 13.5h1M10.5 13.5h1M13.5 13.5h0"/>',
 };
 function wbPackToolsHtml() {

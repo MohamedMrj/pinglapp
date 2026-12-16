@@ -158,6 +158,22 @@ export function createRegistry() {
     return reg.validObj(out) ? out : null;
   };
 
+  // ---------------------------------------------------------------- points inside an object that can be dragged
+  // A kind may offer handles(it) -> [{ id, x, y }] in board coordinates (e.g. the free points of a construction) and
+  // moveHandle(it, id, x, y, opts) that changes its own data. moveHandle here returns a changed copy, or null.
+  reg.handles = it => {
+    const k = it && kinds.get(it.kind);
+    if (!k || !k.handles || !reg.drawable(it) || !reg.validObj(it)) return [];
+    try { return (k.handles(it) || []).filter(h => h && typeof h.id === 'string' && fin(h.x) && fin(h.y)).slice(0, 100); } catch (e) { return []; }
+  };
+  reg.moveHandle = (it, id, x, y, opts = {}) => {
+    const k = it && kinds.get(it.kind);
+    if (!k || !k.moveHandle || !reg.drawable(it) || !fin(x) || !fin(y)) return null;
+    const out = clone(it);
+    try { if (k.moveHandle(out, id, x, y, opts) === false) return null; } catch (e) { return null; }
+    return reg.validObj(out) ? out : null;
+  };
+
   // ---------------------------------------------------------------- user workspace: pinned tools and saved presets
   const sane = (v, max) => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(x)) : []).slice(0, max);
   reg.cleanPrefs = p => {

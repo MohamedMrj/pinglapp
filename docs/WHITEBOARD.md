@@ -193,7 +193,19 @@ cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Regi
   - Labels are placed in lanes so they never overlap.
 - Cornell notes (`learn.cornell`): a topic, cues on the left, notes on the right and a summary at the bottom, on lined paper. Text that doesn't fit ends with "…".
 
+## Math pack, phase 2: geometry constructions (`math.construct`, `src/math/construct.mjs`)
+
+- A construction is written as short lines of text, and that text is the only thing stored. So it saves, syncs, undoes and exports like any other field.
+  - Free points: `A = (1, 2)`, `A(1, 2)` or, with a decimal comma, `A = (1,5; 2)`.
+  - Built objects: `midpoint`, `intersection` (line/line, line/circle, circle/circle; `, 2` picks the other point), `line`, `segment`, `ray`, `perpendicular`, `parallel`, `bisector` (perpendicular bisector), `anglebisector`, `circle` (through a point or with a radius), `circumcircle`, `triangle`, `polygon`, `angle`.
+  - Every command has a Swedish name too (`mittpunkt`, `skärning`, `linje`, `sträcka`, `vinkelrät`, `cirkel`, `triangel`, `vinkel` …), and `triangle A B C` works without brackets. `#` starts a comment.
+- Drag the free points (blue) straight on the board, selected or not. While you drag, only that point's own line in the text changes, keeping the form you wrote it in and any comment. Everything built from it follows.
+  - Points snap to 0.1, 0.5 or 1, or move freely, and stay inside the figure, so a point dragged to the edge can still be grabbed.
+  - One drag is one undo step, and it syncs live to the others on the board.
+  - The page knows nothing about geometry: a kind offers `handles(it)` and `moveHandle(it, id, x, y, opts)`, and the registry wraps them (`reg.handles`, `reg.moveHandle`, which returns a checked copy or null). Any future kind can use the same mechanism.
+- Lengths of segments and polygon sides, areas, and angles (always the angle up to 180°, with a square for right angles) are shown with the user's decimal sign. Both axes use one scale, so circles stay round.
+- Mistakes are listed under the figure by line ("Rad 2: okänt namn Z"). Objects that don't exist right now are named, e.g. the intersection of circles that don't meet, and they come back when you drag back.
+
 ## Not done yet (see ROADMAP.md)
 
-Constructions with points you drag (interactive geometry), equation solving, exercises with
-hidden answers, roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
+Roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
