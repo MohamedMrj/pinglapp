@@ -140,7 +140,42 @@ applies it to the current board (guests only take the tool choices). Everything 
 cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Registry API: `pin`, `hide`, `allTools`, `savePreset`,
 `applyPreset`, `deletePreset`.
 
+## Business Strategy & Data pack (`biz`, theme "Business Strategy & Data", which also has the priority chart)
+
+- Chart (`biz.chart`, `src/biz/data.mjs`): bars, sideways bars, stacked bars, line or pie.
+  - Write one row per line as `Label: value; value`. `series:`/`serier:` names the series and `title:`/`rubrik:` adds a title.
+  - Rows pasted from a spreadsheet (separated by tabs) work too.
+  - Numbers may be written `1 234,5`, `1,234.5`, `12 %` or `300 kr`. With only one kind of separator the app reads Swedish first: one comma is a decimal comma, and several of the same separator mean thousands.
+  - Numbers on the board are formatted by hand rather than with `toLocaleString`, so every browser shows the same text.
+- KPI (`biz.kpi`): value, unit, previous value, target and history.
+  - The change against the previous value is shown with ▲ or ▼ and turns red or green depending on "higher is better". That option is turned off for things like costs and waiting times.
+  - A bar shows progress towards the target, with ✓ when it is met, and a sparkline draws the history.
+- Strategy canvas (`biz.canvas`, `src/biz/canvas.mjs`): SWOT, PESTLE, Business Model Canvas or Lean Canvas.
+  - The text is `## Box name` followed by notes. A box name works in English or Swedish, shortened, or as its key (`## S`).
+  - Changing the canvas type writes in the new canvas's empty headings, but never throws away notes. An unknown heading is reported once.
+
+## Creative Design & Storytelling pack (`story`, theme "Creative Design & Storytelling", which also has the word cloud)
+
+- Storyboard (`story.board`): 1–24 frames in a 16:9, 4:3, 1:1, 9:16 or 2.39:1 format, with numbered frames and captions (one per line, or `4: …` for frame 4).
+  - Like device frames, it is placed under everything else so you can draw in the frames.
+- Story arc (`story.arc`, `src/story/arc.mjs`): three acts, Freytag's pyramid, the hero's journey, or free. The stages are drawn in the user's language.
+  - Write one beat per line, as `Title: note`. `30% Beat` places a beat; the others are spread evenly between the fixed ones.
+  - `!` marks a turning point, which is drawn larger and in orange.
+- Colour palette (`story.palette`, harmonies in `src/ux/color.mjs`): light-to-dark, complementary, analogous, triad, split complementary, square, or your own colours (hex codes, `rgb()`, names).
+  - Every swatch shows its code, a readable "Aa" and its contrast ratio, marked with "!" below 4.5. Swatches always use the real colours, even in dark mode.
+
+## Learning & Knowledge pack (`learn`, theme "Learning & Knowledge")
+
+- Flashcards (`learn.cards`, `src/learn/cards.mjs`): one card per line, `front :: back` (or `|`, a tab, or ` — `).
+  - Buttons: Turn over, ✓ I knew it, ✗ Again, and Shuffle and start over. A missed card comes back after three others.
+  - When the pile is done, it shows how many cards were right the first time. "Back first" studies the cards the other way round.
+  - The session is stored as plain card numbers, cleaned against the cards when they are edited. Everyone on a shared board sees the same card, and each answer is one undo step.
+- Timeline (`learn.timeline`, `src/learn/timeline.mjs`): `1789: text`, `1914–1918: text` (spans are drawn as bars), `500 f.Kr.`/`500 BC`/`-500`, or `2027-01-19`/`jan 2027`. `!` marks an important event.
+  - The axis shows round years for long spans, month starts for a few years or less, and days for a few weeks or less.
+  - Labels are placed in lanes so they never overlap.
+- Cornell notes (`learn.cornell`): a topic, cues on the left, notes on the right and a summary at the bottom, on lined paper. Text that doesn't fit ends with "…".
+
 ## Not done yet (see ROADMAP.md)
 
 Constructions with points you drag (interactive geometry), equation solving, exercises with
-hidden answers, the Business, Creative and Learning packs, roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
+hidden answers, roles and capabilities with server-side enforcement, handwriting recognition, optional AI.

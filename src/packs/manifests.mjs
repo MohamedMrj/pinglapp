@@ -61,6 +61,30 @@ export const PACKS = [
       { id: 'poll', kind: 'meet.poll', label: L('Quick poll', 'Snabbomröstning') },
     ],
   },
+  {
+    id: 'biz', name: L('Business Strategy & Data', 'Affärsstrategi & data'), icon: 'biz',
+    description: L('Bar, line and pie charts written as text, KPI cards with target and trend, and SWOT, PESTLE, Business Model and Lean canvases.', 'Stapel-, linje- och cirkeldiagram skrivna som text, nyckeltal med mål och trend, och SWOT-, PESTLE-, affärsmodell- och Lean-kanvas.'),
+    tools: [
+      { id: 'chart', kind: 'biz.chart', label: L('Chart', 'Diagram') }, { id: 'kpi', kind: 'biz.kpi', label: L('KPI', 'Nyckeltal') },
+      { id: 'canvas', kind: 'biz.canvas', label: L('Strategy canvas', 'Strategikanvas') },
+    ],
+  },
+  {
+    id: 'story', name: L('Creative Design & Storytelling', 'Kreativ design & berättande'), icon: 'story',
+    description: L('A storyboard to draw in, a story arc (three acts, Freytag, hero\'s journey) and colour palettes.', 'En storyboard att rita i, en berättelsekurva (tre akter, Freytag, hjältens resa) och färgpaletter.'),
+    tools: [
+      { id: 'board', kind: 'story.board', label: L('Storyboard', 'Storyboard') }, { id: 'arc', kind: 'story.arc', label: L('Story arc', 'Berättelsekurva') },
+      { id: 'palette', kind: 'story.palette', label: L('Colour palette', 'Färgpalett') },
+    ],
+  },
+  {
+    id: 'learn', name: L('Learning & Knowledge', 'Lärande & kunskap'), icon: 'learn',
+    description: L('Flashcards to study with, a timeline from text (also BC dates), and Cornell notes.', 'Kort att plugga med, en tidslinje från text (även f.Kr.) och Cornell-anteckningar.'),
+    tools: [
+      { id: 'cards', kind: 'learn.cards', label: L('Flashcards', 'Glosor & kort') }, { id: 'timeline', kind: 'learn.timeline', label: L('Timeline', 'Tidslinje') },
+      { id: 'cornell', kind: 'learn.cornell', label: L('Cornell notes', 'Cornell-anteckningar') },
+    ],
+  },
 ];
 
 export const THEMES = [
@@ -79,6 +103,12 @@ export const THEMES = [
     packs: ['ux'], tools: ['ux.device', 'ux.wire', 'ux.contrast'] },
   { id: 'meeting', name: L('Meetings & Workshops', 'Möten & workshoppar'), description: L('A board for running meetings and workshops.', 'En tavla för att hålla möten och workshoppar.'),
     packs: ['meet', 'brain'], tools: ['meet.agenda', 'meet.actions', 'meet.poll', 'brain.picker', 'brain.priority'] },
+  { id: 'business', name: L('Business Strategy & Data', 'Affärsstrategi & data'), description: L('A board for strategy work and following up numbers.', 'En tavla för strategiarbete och uppföljning av siffror.'),
+    packs: ['biz', 'brain'], tools: ['biz.canvas', 'biz.chart', 'biz.kpi', 'brain.priority'] },
+  { id: 'creative', name: L('Creative Design & Storytelling', 'Kreativ design & berättande'), description: L('A board for stories, storyboards and visual ideas.', 'En tavla för berättelser, storyboards och visuella idéer.'),
+    packs: ['story', 'brain'], tools: ['story.board', 'story.arc', 'story.palette', 'brain.cloud'] },
+  { id: 'learning', name: L('Learning & Knowledge', 'Lärande & kunskap'), description: L('A board for studying, revising and organising what you learn.', 'En tavla för att plugga, repetera och ordna det du lär dig.'),
+    packs: ['learn'], tools: ['learn.cards', 'learn.timeline', 'learn.cornell'] },
 ];
 
 export function registerManifests(reg) { for (const p of PACKS) reg.registerPack(p); for (const t of THEMES) reg.registerTheme(t); return reg; }

@@ -451,3 +451,32 @@ test('science, design and meetings: a device frame goes under the notes, a poll 
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
+
+test('business, creative and learning: a chart from text, a storyboard under the drawing, flashcards to study with', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Business Strategy & Data');
+  assert.deepEqual((await ptools(h)).slice(0, 3), ['biz.canvas', 'biz.chart', 'biz.kpi']);
+  await h.click('[data-wb-ptool="biz.canvas"]'); await h.waitForSelector('[data-wb-field="template"]');
+  await h.selectOption('[data-wb-field="template"]', 'pestle');
+  await h.waitForFunction(() => document.querySelector('textarea[data-wb-field="text"]').value.startsWith('## Political'));
+  await h.click('[data-wb-ptool="biz.chart"]'); await h.waitForSelector('[data-wb-field="type"]');
+  await h.selectOption('[data-wb-field="type"]', 'pie');
+  await themeMenu(h, 'Creative Design & Storytelling');
+  await h.evaluate(() => { wb.board.items.d0 = { id: 'd0', type: 'rect', x: 0, y: 0, w: 50, h: 50, z: 3, stroke: '#1e1e1e', sw: 2 }; wbChanged(); });
+  await h.click('[data-wb-ptool="story.board"]'); await h.waitForSelector('[data-wb-field="frames"]');
+  const sb = await h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'story.board'));
+  assert.ok(sb.z < 3, 'the storyboard lies under the drawing: ' + sb.z);
+  await themeMenu(h, 'Learning & Knowledge');
+  await h.click('[data-wb-ptool="learn.cards"]'); await h.waitForSelector('[data-wb-fbtn="flip"]');
+  await h.click('[data-wb-fbtn="flip"]'); await h.click('[data-wb-fbtn="knew"]'); await h.click('[data-wb-fbtn="again"]');
+  const st = () => h.evaluate(() => { const d = Object.values(wb.board.items).find(i => i.kind === 'learn.cards').data; return { q: d.queue, done: d.done }; });
+  assert.deepEqual(await st(), { q: [2, 3, 4, 1], done: [0] });
+  await h.keyboard.press('Control+z');
+  assert.deepEqual((await st()).q, [1, 2, 3, 4], 'each answer is one undo step');
+  await h.click('[data-wb-ptool="learn.timeline"]'); await h.waitForSelector('textarea[data-wb-field="text"]');
+  const kinds = await h.evaluate(() => Object.values(wb.board.items).filter(i => i.type === 'obj').map(i => i.kind).sort());
+  assert.deepEqual(kinds, ['biz.canvas', 'biz.chart', 'learn.cards', 'learn.timeline', 'story.board']);
+  assert.ok(await h.evaluate(() => ['biz', 'story', 'learn'].every(p => PingPacks.has(p))));
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

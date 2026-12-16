@@ -48,3 +48,27 @@ export function scale(rgb, steps = 9) {
   }
   return out.map(c => c.map(Math.round));
 }
+
+// Hue (0-360), saturation and lightness (0-1) of a colour, and back.
+export function toHsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + (g < b ? 6 : 0)) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+export const fromHsl = (h, s, l) => hsl(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, l)));
+// Colour harmonies around a base colour (the base first).
+export const HARMONIES = ['scale', 'complementary', 'analogous', 'triad', 'split', 'tetrad'];
+export function harmony(rgb, kind) {
+  const [h, s, l] = toHsl(rgb), at = d => fromHsl(h + d, s, l);
+  switch (kind) {
+    case 'complementary': return [rgb, at(180), fromHsl(h, s, Math.min(0.92, l + 0.3)), fromHsl(h + 180, s, Math.min(0.92, l + 0.3)), fromHsl(h, s, Math.max(0.12, l - 0.25))];
+    case 'analogous': return [rgb, at(-30), at(30), at(-60), at(60)];
+    case 'triad': return [rgb, at(120), at(240)];
+    case 'split': return [rgb, at(150), at(210)];
+    case 'tetrad': return [rgb, at(90), at(180), at(270)];
+    default: return scale(rgb, 7);
+  }
+}
