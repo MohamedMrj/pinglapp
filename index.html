@@ -849,6 +849,17 @@ a.btn { color: var(--ink); text-decoration: none; }
 .wb-zoom { right: 10px; bottom: 12px; display: flex; align-items: center; padding: 3px; }
 .wb-zoom button { border: 0; background: transparent; min-width: 30px; height: 28px; border-radius: 7px; cursor: pointer; color: var(--ink); font-weight: 600; }
 .wb-zoom button:hover { background: var(--surface-2); }
+/* Windows over the board: a grip to drag one aside, ✕ to shrink it to a tab at the edge (see wbDock) */
+.wb-panel.moved { transform: none; right: auto; bottom: auto; }
+.wb-grip, .wb-min { border: 0; background: transparent; color: var(--muted); width: 26px; height: 28px; border-radius: 7px; display: grid; place-items: center; flex: none; padding: 0; cursor: pointer; font: inherit; line-height: 1; }
+.wb-grip { cursor: grab; touch-action: none; font-size: 15px; letter-spacing: -2px; }
+.wb-grip:active { cursor: grabbing; }
+.wb-grip:hover, .wb-min:hover { background: var(--surface-2); color: var(--ink); }
+.wb-docktabs { position: absolute; right: 10px; bottom: 56px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.wb-docktab { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px rgba(16, 32, 30, .12); }
+.wb-docktab button { border: 0; background: transparent; color: var(--ink); padding: 6px 10px; cursor: pointer; font: inherit; font-size: .85rem; border-radius: 10px; }
+.wb-docktab button:hover { background: var(--surface-2); }
+.wb-docktab button.x { padding: 6px 8px; color: var(--muted); }
 .wb-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; background: var(--ink); color: var(--surface); padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: calc(13px * var(--ts, 1)); display: flex; gap: 12px; align-items: center; max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; }
 .wb-banner .btn { color: var(--ink); background: var(--surface); }
 .wb-requests { position: absolute; top: 10px; right: 10px; z-index: 5; display: grid; gap: 6px; }
@@ -1137,6 +1148,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <div class="wb-panel wb-style" id="wbStyle" hidden></div>
           <div class="wb-panel wb-picker" id="wbPicker" hidden></div>
           <div class="wb-panel wb-tp" id="wbToolsPanel" role="dialog" aria-labelledby="wbTpTitle" hidden></div>
+          <div class="wb-docktabs" id="wbDockTabs" hidden></div>
           <div class="wb-panel wb-zoom">
             <button type="button" data-act="wb-zoom-out" title="Zooma ut (−)" aria-label="Zooma ut" data-i18n-title="wbZoomOut" data-i18n-aria="wbZoomOut">−</button>
             <button type="button" id="wbZoomPct" data-act="wb-zoom-fit" title="Visa allt (Shift+1)" data-i18n-title="wbZoomFit">100%</button>
@@ -6384,7 +6396,7 @@ Object.assign(T.en, {
 });
 const WB_T = {
   en: {
-    wbSymbols: 'Symbols', wbKeypad: 'Keypad', wbSearchSymbols: 'Search symbols (integral, alpha …)', wbNoSymbols: 'No symbol found.', wbPickerClose: 'Close', wbScientific: 'Scientific',
+    wbSymbols: 'Symbols', wbKeypad: 'Keypad', wbSearchSymbols: 'Search symbols (integral, alpha …)', wbNoSymbols: 'No symbol found.', wbPickerClose: 'Close', wbDockMin: 'Close (it stays as a tab at the edge)', wbDockGrip: 'Drag to move. Double-click puts it back.', wbDockStyle: 'Settings', wbDockShow: 'Show', wbScientific: 'Scientific',
     wbTabHint: 'Tab indents. Press Esc, then Tab, to move on.', wbCustomize: 'Customise tools…', wbToolsH: 'Tools', wbPin: 'Pin to top', wbUnpin: 'Unpin', wbHideTool: 'Hide from toolbar',
     wbToolsHint: 'Ticked tools are shown in the toolbar; pinned ones come first. These choices are kept on this device.', wbNoPackTools: 'This board has no tool packs. Turn one on under Theme.',
     wbWorkspaces: 'Workspaces', wbWsNone: 'A workspace remembers this board\'s theme, packs and your tool choices, so you can set up the next board the same way.',
@@ -6454,7 +6466,7 @@ const WB_T = {
     wbFull: 'Fullscreen', wbFullExit: 'Exit fullscreen', wbSideHide: 'Hide your boards', wbSideShow: 'Show your boards',
   },
   sv: {
-    wbSymbols: 'Symboler', wbKeypad: 'Knappsats', wbSearchSymbols: 'Sök symboler (integral, alfa …)', wbNoSymbols: 'Ingen symbol hittades.', wbPickerClose: 'Stäng', wbScientific: 'Vetenskaplig',
+    wbSymbols: 'Symboler', wbKeypad: 'Knappsats', wbSearchSymbols: 'Sök symboler (integral, alfa …)', wbNoSymbols: 'Ingen symbol hittades.', wbPickerClose: 'Stäng', wbDockMin: 'Stäng (den ligger kvar som en flik vid kanten)', wbDockGrip: 'Dra för att flytta. Dubbelklicka för att lägga tillbaka den.', wbDockStyle: 'Inställningar', wbDockShow: 'Visa', wbScientific: 'Vetenskaplig',
     wbTabHint: 'Tab drar in. Tryck Esc och sedan Tab för att gå vidare.', wbCustomize: 'Anpassa verktyg…', wbToolsH: 'Verktyg', wbPin: 'Fäst överst', wbUnpin: 'Lossa', wbHideTool: 'Dölj i verktygsfältet',
     wbToolsHint: 'Ikryssade verktyg visas i verktygsfältet; fästa verktyg kommer först. Valen sparas på den här enheten.', wbNoPackTools: 'Tavlan har inga verktygspaket. Slå på ett under Tema.',
     wbWorkspaces: 'Arbetsytor', wbWsNone: 'En arbetsyta kommer ihåg tavlans tema, paket och dina verktygsval, så att nästa tavla kan ställas in likadant.',
@@ -6545,6 +6557,7 @@ const PING_HOME = 'https://pinglapp.com/';
 const wbStore = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } return null; };
 const wbSession = k => { try { let v = sessionStorage.getItem(k); if (!v) { v = Board.rid(12); sessionStorage.setItem(k, v); } return v; } catch (e) { return Board.rid(12); } };
 const wbLocalCid = (() => { let c = wbStore('ping.wbCid'); if (!c) { c = Board.rid(12); wbStore('ping.wbCid', c); } return c; })();
+const wbDock = { min: new Set(), styleKey: null, styleOpen: false, pos: null };
 const wb = {
   board: null, list: [], view: { x: -300, y: -200, z: 1 }, views: new Map(),
   tool: 'select', ink: WB_INK[0], note: WB_NOTE[0], size: 1, fill: 'none', smart: true,
@@ -7266,6 +7279,7 @@ cv.addEventListener('pointerdown', e => {
     }
     const it = wbTopAt(p);
     if (it) {
+      if (!e.shiftKey && wb.sel.has(it.id)) wbDock.min.delete('wbStyle');
       if (e.shiftKey && wb.sel.has(it.id)) { wb.sel.delete(it.id); wbRenderStyle(); wbDraw(); return; }
       if (!wb.sel.has(it.id)) { if (!e.shiftKey) wb.sel.clear(); wb.sel.add(it.id); }
       const ids = [...wb.sel].filter(id => items[id] && !items[id].locked && wbEditable(items[id]));
@@ -7685,14 +7699,14 @@ $('wbTools').addEventListener('contextmenu', e => {
   const b = e.target.closest('[data-wb-ptool]'), P = wbPacks(); if (!b || !P) return;
   e.preventDefault();
   const id = b.dataset.wbPtool, pinned = wbPackPrefs().pinned.includes(id);
-  openPop(b, [[t(pinned ? 'wbUnpin' : 'wbPin'), () => wbSetPrefs(P.pin(wbPackPrefs(), id, !pinned))], [t('wbHideTool'), () => wbSetPrefs(P.hide(wbPackPrefs(), id, true))], [t('wbCustomize'), () => wbToolsPanel(true)]]);
+  openPop(b, [[t(pinned ? 'wbUnpin' : 'wbPin'), () => wbSetPrefs(P.pin(wbPackPrefs(), id, !pinned))], [t('wbHideTool'), () => wbSetPrefs(P.hide(wbPackPrefs(), id, true))], [t('wbCustomize'), () => wbDockOpen('wbToolsPanel')]]);
 });
 
 // ---------------------------------------------------------------- customising the pack tools and saved workspaces (kept on this device)
 function wbSetPrefs(p) { if (!p) return; wbStore('ping.wbPackPrefs', JSON.stringify(p)); wbRenderTools(); if (!$('wbToolsPanel').hidden) wbToolsPanel(true); }
 function wbToolsPanel(open) {
   const box = $('wbToolsPanel'), P = wbPacks();
-  if (!open || !P || !wb.board) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!open || !P || !wb.board) { box.hidden = true; box.innerHTML = ''; wbDock.min.delete('wbToolsPanel'); wbDockTabs(); return; }
   const prefs = wbPackPrefs(), tools = P.allTools(wb.board, prefs), nm = o => (o && (o[lang()] || o.en)) || '';
   const act = document.activeElement, keep = act && box.contains(act) ? (act.id ? '#' + act.id : act.dataset.wbTp ? `[data-wb-tp="${act.dataset.wbTp}"]` + (act.dataset.id ? `[data-id="${CSS.escape(act.dataset.id)}"]` : act.dataset.name ? `[data-name="${CSS.escape(act.dataset.name)}"]` : '') : null) : null;
   const name = $('wbTpName') ? $('wbTpName').value : '';
@@ -7705,14 +7719,15 @@ function wbToolsPanel(open) {
   const presets = prefs.presets.map(x => `<div class="wb-tp-row"><span style="flex:1">${esc(x.name)}</span>` +
     `<button type="button" class="btn sm" data-wb-tp="apply" data-name="${esc(x.name)}">${esc(t('wbWsApply'))}</button>` +
     `<button type="button" class="btn sm ghost danger" data-wb-tp="del" data-name="${esc(x.name)}" aria-label="${esc(t('wbWsDelete') + ': ' + x.name)}" title="${esc(t('wbWsDelete'))}">✕</button></div>`).join('');
-  box.innerHTML = `<div class="wb-pk-head"><h3 id="wbTpTitle">${esc(t('wbToolsH'))}</h3><button type="button" class="icon-btn" data-wb-tp="close" aria-label="${esc(t('wbPickerClose'))}">✕</button></div>
+  box.innerHTML = `<div class="wb-pk-head">${wbDockGrip('wbToolsPanel')}<h3 id="wbTpTitle" style="flex:1">${esc(t('wbToolsH'))}</h3>${wbDockMinBtn('wbToolsPanel')}</div>
     ${rows || `<p class="hint">${esc(t('wbNoPackTools'))}</p>`}
     ${rows ? `<p class="hint">${esc(t('wbToolsHint'))}</p>` : ''}
     <h4>${esc(t('wbWorkspaces'))}</h4>
     ${presets || `<p class="hint">${esc(t('wbWsNone'))}</p>`}
     ${guest ? '' : `<form class="wb-tp-save" data-wb-tp="saveform"><input class="input" id="wbTpName" maxlength="40" placeholder="${esc(t('wbWsName'))}" aria-label="${esc(t('wbWsName'))}" autocomplete="off" value="${esc(name)}"><button type="submit" class="btn sm">${esc(t('wbWsSave'))}</button></form>`}`;
-  box.hidden = false;
-  const back = keep && box.querySelector(keep); if (back) back.focus(); else if (keep) box.querySelector('[data-wb-tp="close"]').focus();    // focus never falls out of the panel
+  box.hidden = wbDock.min.has('wbToolsPanel'); wbDockPlace(box); wbDockTabs();
+  if (box.hidden) return;
+  const back = keep && box.querySelector(keep); if (back) back.focus(); else if (keep) box.querySelector('[data-wb-dock-min]').focus();    // focus never falls out of the panel
 }
 $('wbToolsPanel').addEventListener('click', e => {
   const b = e.target.closest('button[data-wb-tp]'), P = wbPacks(); if (!b || !P) return;
@@ -7748,7 +7763,7 @@ function wbThemeMenu(anchor) {
   for (const th of P.themes()) items.push([(th.id === m.theme ? '● ' : '○ ') + nm(th), () => wbSetTheme(th.id)]);
   items.push([t('wbPacksH'), () => { }, {}]);
   for (const pk of P.packs()) items.push([(m.stored.includes(pk.id) || P.theme(m.theme).packs.includes(pk.id) ? '☑ ' : '☐ ') + nm(pk), () => wbTogglePack(pk.id, !m.stored.includes(pk.id))]);
-  items.push([t('wbCustomize'), () => wbToolsPanel(true)]);
+  items.push([t('wbCustomize'), () => wbDockOpen('wbToolsPanel')]);
   openPop(anchor, items);
 }
 function wbApplyMeta(meta) {
@@ -7843,20 +7858,20 @@ function wbPickerToggle(mode, key) {
   const id = [...wb.sel][0];
   if (!id || !wbPickerHelper()) return;
   wb.picker = { mode, key, id, cat: 'structure', q: '' };
-  wbPickerShell();
+  wbDock.min.delete('wbPicker'); wbPickerShell();
 }
-function wbPickerClose() { wb.picker = null; $('wbPicker').hidden = true; $('wbPicker').innerHTML = ''; }
+function wbPickerClose() { wb.picker = null; $('wbPicker').hidden = true; $('wbPicker').innerHTML = ''; wbDock.min.delete('wbPicker'); wbDockTabs(); }
 function wbPickerShell() {
   const H = wbPickerHelper(), box = $('wbPicker'), pk = wb.picker; if (!H || !pk) return;
   if (pk.mode === 'symbols') {
-    box.innerHTML = `<div class="wb-pk-head"><input class="input" id="wbPickerQ" type="search" placeholder="${esc(t('wbSearchSymbols'))}" aria-label="${esc(t('wbSearchSymbols'))}" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" data-wb-pk="close" aria-label="${esc(t('wbPickerClose'))}">✕</button></div>
+    box.innerHTML = `<div class="wb-pk-head">${wbDockGrip('wbPicker')}<input class="input" id="wbPickerQ" type="search" placeholder="${esc(t('wbSearchSymbols'))}" aria-label="${esc(t('wbSearchSymbols'))}" autocomplete="off" spellcheck="false">${wbDockMinBtn('wbPicker')}</div>
       <div class="wb-pk-tabs" id="wbPickerTabs">${H.CATEGORIES.map(c => `<button type="button" data-wb-pk="cat" data-cat="${c.id}">${esc(c.name[lang()] || c.name.en)}</button>`).join('')}</div><div class="wb-pk-grid" id="wbPickerGrid"></div>`;
   } else {
     const keys = rows => rows.map(([label, type, kind]) => `<button type="button" class="k-${kind}" data-wb-pk="key" data-type="${esc(type)}">${esc(label)}</button>`).join('');
-    box.innerHTML = `<div class="wb-pk-head"><strong>${esc(t('wbKeypad'))}</strong><button type="button" class="icon-btn" data-wb-pk="close" aria-label="${esc(t('wbPickerClose'))}">✕</button></div>
+    box.innerHTML = `<div class="wb-pk-head">${wbDockGrip('wbPicker')}<strong style="flex:1">${esc(t('wbKeypad'))}</strong>${wbDockMinBtn('wbPicker')}</div>
       <div class="wb-pk-keys">${keys(H.KEYPAD.basic)}</div><div class="wb-pk-sub">${esc(t('wbScientific'))}</div><div class="wb-pk-keys">${keys(H.KEYPAD.scientific)}</div>`;
   }
-  box.hidden = false; wbPickerGrid();
+  box.hidden = wbDock.min.has('wbPicker'); wbPickerGrid(); wbDockPlace(box); wbDockTabs();
 }
 function wbPickerGrid() {
   const H = wbPickerHelper(), pk = wb.picker, grid = $('wbPickerGrid'); if (!H || !pk || !grid) return;
@@ -7879,8 +7894,7 @@ $('wbPicker').addEventListener('input', e => { if (e.target.id === 'wbPickerQ' &
 $('wbPicker').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-pk]'); if (!b || !wb.picker) return;
   const a = b.dataset.wbPk;
-  if (a === 'close') wbPickerClose();
-  else if (a === 'cat') { wb.picker.cat = b.dataset.cat; wb.picker.q = ''; const q = $('wbPickerQ'); if (q) q.value = ''; wbPickerGrid(); }
+  if (a === 'cat') { wb.picker.cat = b.dataset.cat; wb.picker.q = ''; const q = $('wbPickerQ'); if (q) q.value = ''; wbPickerGrid(); }
   else if (a === 'sym') { const it = $('wbPickerGrid')._items[+b.dataset.i]; if (it) wbPickerType(it.tex); }
   else if (a === 'key') wbPickerType(b.dataset.type);
 });
@@ -7934,9 +7948,79 @@ function wbRenderStyle() {
     if (acts.length) parts.push(acts.map(([k, icon, label]) => `<button type="button" class="btn sm ghost" data-wb-style="${k}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`).join(''));
   }
   if (wb.picker && !(sel.length === 1 && sel[0].id === wb.picker.id)) wbPickerClose();
-  bar.innerHTML = parts.map(p => `<span class="wb-grp">${p}</span>`).join('');
-  bar.hidden = !parts.length || !!wb.editing;
+  const key = sel.length ? sel.map(i => i.id).sort().join(' ') : 'tool:' + wb.tool;
+  if (wbDock.styleKey !== key) { wbDock.styleKey = key; wbDock.min.delete('wbStyle'); }
+  wbDock.styleOpen = !!parts.length && !wb.editing;
+  bar.innerHTML = parts.length ? wbDockGrip('wbStyle') + parts.map(p => `<span class="wb-grp">${p}</span>`).join('') + wbDockMinBtn('wbStyle') : '';
+  bar.hidden = !wbDock.styleOpen || wbDock.min.has('wbStyle');
+  wbDockPlace(bar); wbDockTabs();
 }
+// ---- windows over the board: the selection's settings, the tool list, the symbol and keypad pickers. ✕ shrinks one
+// to a tab at the edge, and the tab brings it back; the grip drags it aside (arrow keys too). Where you put one is
+// kept on this device; double-click the grip to put it back.
+const wbDockPos = () => { if (!wbDock.pos) { try { wbDock.pos = JSON.parse(wbStore('ping.wbDockPos')) || {}; } catch (e) { wbDock.pos = {}; } } return wbDock.pos; };
+const wbDockGrip = id => `<button type="button" class="wb-grip" data-wb-dock-grip="${id}" title="${esc(t('wbDockGrip'))}" aria-label="${esc(t('wbDockGrip'))}">⠿</button>`;
+const wbDockMinBtn = id => `<button type="button" class="wb-min" data-wb-dock-min="${id}" title="${esc(t('wbDockMin'))}" aria-label="${esc(t('wbDockMin'))}">✕</button>`;
+function wbDockLabel(id) {
+  if (id === 'wbPicker') return wb.picker && wb.picker.mode === 'keypad' ? '123 ' + t('wbKeypad') : 'Σ ' + t('wbSymbols');
+  if (id === 'wbToolsPanel') return t('wbToolsH');
+  return '⚙ ' + t('wbDockStyle');
+}
+const wbDockIsOpen = id => id === 'wbStyle' ? wbDock.styleOpen : id === 'wbPicker' ? !!wb.picker : !!$('wbToolsPanel').innerHTML;
+function wbDockTabs() {
+  const box = $('wbDockTabs'); if (!box) return;
+  const ids = ['wbStyle', 'wbPicker', 'wbToolsPanel'].filter(id => wbDock.min.has(id) && wbDockIsOpen(id));
+  box.innerHTML = ids.map(id => `<div class="wb-docktab"><button type="button" data-wb-dock-open="${id}" title="${esc(t('wbDockShow'))}">${esc(wbDockLabel(id))}</button>` +
+    (id === 'wbStyle' ? '' : `<button type="button" class="x" data-wb-dock-close="${id}" aria-label="${esc(t('wbPickerClose') + ': ' + wbDockLabel(id))}" title="${esc(t('wbPickerClose'))}">✕</button>`) + '</div>').join('');
+  box.hidden = !ids.length;
+}
+function wbDockMove(el, x, y, save) {
+  const st = $('wbStage'), w = el.offsetWidth, h = el.offsetHeight;
+  x = Math.round(Math.max(0, Math.min(st.clientWidth - w, x))); y = Math.round(Math.max(0, Math.min(st.clientHeight - h, y)));
+  el.classList.add('moved'); el.style.left = x + 'px'; el.style.top = y + 'px';
+  if (save) { wbDockPos()[el.id] = [x, y]; wbStore('ping.wbDockPos', JSON.stringify(wbDockPos())); }
+}
+function wbDockPlace(el) { const at = wbDockPos()[el.id]; if (at && !el.hidden) wbDockMove(el, at[0], at[1]); }
+function wbDockReset(el) {
+  delete wbDockPos()[el.id]; wbStore('ping.wbDockPos', JSON.stringify(wbDockPos()));
+  el.classList.remove('moved'); el.style.left = el.style.top = '';
+}
+function wbDockMin(id) {
+  wbDock.min.add(id); $(id).hidden = true; wbDockTabs();
+  const b = $('wbDockTabs').querySelector(`[data-wb-dock-open="${id}"]`); if (b) b.focus(); else stage.focus({ preventScroll: true });
+}
+function wbDockOpen(id) {
+  wbDock.min.delete(id);
+  if (id === 'wbStyle') wbRenderStyle();
+  else if (id === 'wbPicker') wbPickerShell();
+  else wbToolsPanel(true);
+  wbDockTabs();
+}
+$('wbStage').addEventListener('click', e => {
+  const m = e.target.closest('[data-wb-dock-min]'), o = e.target.closest('[data-wb-dock-open]'), c = e.target.closest('[data-wb-dock-close]');
+  if (m) wbDockMin(m.dataset.wbDockMin);
+  else if (o) wbDockOpen(o.dataset.wbDockOpen);
+  else if (c) { if (c.dataset.wbDockClose === 'wbPicker') wbPickerClose(); else wbToolsPanel(false); stage.focus({ preventScroll: true }); }
+});
+$('wbStage').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-wb-dock-grip]'); if (!g) return;
+  e.preventDefault();
+  const el = $(g.dataset.wbDockGrip), st = $('wbStage').getBoundingClientRect(), r = el.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  try { g.setPointerCapture(e.pointerId); } catch (err) { }
+  const move = ev => wbDockMove(el, ev.clientX - dx - st.left, ev.clientY - dy - st.top);
+  const end = ev => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', end); g.removeEventListener('pointercancel', end); if (el.classList.contains('moved')) wbDockMove(el, parseFloat(el.style.left), parseFloat(el.style.top), true); };
+  g.addEventListener('pointermove', move); g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+});
+$('wbStage').addEventListener('dblclick', e => { const g = e.target.closest('[data-wb-dock-grip]'); if (g) wbDockReset($(g.dataset.wbDockGrip)); });
+$('wbStage').addEventListener('keydown', e => {
+  const g = e.target.closest && e.target.closest('[data-wb-dock-grip]'); if (!g) return;
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+  e.preventDefault(); e.stopPropagation();
+  const el = $(g.dataset.wbDockGrip), st = $('wbStage').getBoundingClientRect(), r = el.getBoundingClientRect(), n = e.shiftKey ? 40 : 10;
+  wbDockMove(el, r.left - st.left + d[0] * n, r.top - st.top + d[1] * n, true);
+}, true);
+addEventListener('resize', () => { for (const id of ['wbStyle', 'wbPicker', 'wbToolsPanel']) wbDockPlace($(id)); });
 $('wbStyle').addEventListener('mousedown', e => { if (e.target.closest('button') || !e.target.closest('input, select, textarea, label')) e.preventDefault(); });   // the buttons keep the board's focus; the object's fields take it
 $('wbStyle').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-style]'); if (!b) return;

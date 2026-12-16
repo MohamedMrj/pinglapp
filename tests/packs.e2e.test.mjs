@@ -565,3 +565,52 @@ test('a probability tree: branches typed in, the card grows with the outcomes, t
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
+
+test('windows over the board: ✕ shrinks each to a tab that brings it back, and the grip drags it aside', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.formula"]'); await h.waitForSelector('[data-wb-pick="symbols"]');
+  // the selection's settings: ✕ → a tab; the tab → back
+  await h.click('[data-wb-dock-min="wbStyle"]');
+  assert.ok(await h.locator('#wbStyle').isHidden());
+  await h.click('[data-wb-dock-open="wbStyle"]');
+  assert.ok(await h.locator('#wbStyle').isVisible());
+  assert.ok(await h.locator('#wbDockTabs').isHidden());
+  // shrunk again, then a click on the selected item brings it back
+  await h.click('[data-wb-dock-min="wbStyle"]');
+  const it = await h.evaluate(() => { const i = Object.values(wb.board.items)[0]; return wbToScreen(i.x + i.w / 2, i.y + i.h / 2); });
+  await h.locator('#wbCanvas').click({ position: { x: it[0], y: it[1] } });
+  assert.ok(await h.locator('#wbStyle').isVisible());
+  // drag it by the grip: it moves, stays inside the board, and keeps its place
+  const g = await h.locator('#wbStyle [data-wb-dock-grip]').boundingBox(), st = await h.locator('#wbStage').boundingBox();
+  await h.mouse.move(g.x + 5, g.y + 5); await h.mouse.down(); await h.mouse.move(st.x + 40, st.y + 30, { steps: 5 }); await h.mouse.move(st.x - 400, st.y - 400, { steps: 5 }); await h.mouse.up();
+  const b = await h.locator('#wbStyle').boundingBox();
+  assert.ok(Math.abs(b.x - st.x) <= 2 && Math.abs(b.y - st.y) <= 2, JSON.stringify([b, st]));
+  assert.ok(await h.evaluate(() => JSON.parse(localStorage.getItem('ping.wbDockPos')).wbStyle));
+  assert.equal(await h.evaluate(() => Object.keys(wb.board.items).length), 1, 'dragging a window draws nothing');
+  await h.dblclick('#wbStyle [data-wb-dock-grip]');
+  assert.equal(await h.evaluate(() => localStorage.getItem('ping.wbDockPos')), '{}');
+  // the symbol palette: ✕ → tab; the tab's ✕ closes it for good
+  await h.click('[data-wb-pick="symbols"]'); await h.waitForSelector('#wbPicker:not([hidden])');
+  await h.click('[data-wb-dock-min="wbPicker"]');
+  assert.ok(await h.locator('#wbPicker').isHidden());
+  await h.click('[data-wb-dock-open="wbPicker"]'); await h.waitForSelector('#wbPickerQ');
+  await h.click('[data-wb-dock-min="wbPicker"]');
+  await h.click('[data-wb-dock-close="wbPicker"]');
+  assert.equal(await h.evaluate(() => wb.picker), null);
+  assert.ok(await h.locator('#wbDockTabs').isHidden());
+  // the tool list
+  await h.click('#wbThemeBtn'); await h.click('#pop button:has-text("Customise tools")');
+  await h.waitForSelector('#wbToolsPanel:not([hidden])');
+  await h.click('[data-wb-dock-min="wbToolsPanel"]');
+  assert.ok(await h.locator('#wbToolsPanel').isHidden());
+  await h.click('[data-wb-dock-open="wbToolsPanel"]');
+  assert.ok(await h.locator('#wbToolsPanel').isVisible());
+  await h.keyboard.press('Escape');
+  assert.ok(await h.locator('#wbToolsPanel').isHidden());
+  // nothing selected any more: no settings, no tab
+  await h.evaluate(() => { wb.sel.clear(); wbSetTool('select'); wbRenderStyle(); });
+  assert.ok(await h.locator('#wbDockTabs').isHidden());
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

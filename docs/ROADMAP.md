@@ -19,6 +19,17 @@ Nothing is pushed or published without the owner's approval (remote `origin` exi
 | Roles | Keep owner/editor/viewer. Add granular capabilities, presets (teacher, student, presenter...), session roles, per-object visibility. 2026-12-16: enforced by the host, not by Supabase. Live boards are peer-to-peer and never reach the server, so the host's browser is where the rules hold. No database change. |
 | Data safety | Backward-compatible, additive changes only. Migrations, destructive operations and production changes need explicit approval, a backup and tests on copies. |
 
+## Next round: board windows and notes (owner's answers, 2026-12-16)
+
+| Topic | Decision |
+|---|---|
+| Board windows | Every window that opens over the board (the selected item's settings, the tool list panel, the symbol and keypad pickers) gets a ✕. Closing shrinks it to a small tab at the edge; the tab or the item brings it back. The window can also be dragged aside. |
+| Notes editor | One editable page, like a word processor: Ctrl+A and selection work normally, Markdown shortcuts still work, notes are still stored as Markdown. Built on ProseMirror, bundled and pinned in `vendor/` (no CDN). |
+| Writing | A clearer toolbar and a menu on selected text, tables, a / menu, easier pictures and files. |
+| Organising | Folders (nested, drag notes between them), #tags as filters, sort (edited, created, title) and views (list, cards with previews, compact). No database change: these are extra fields in the note's data and the settings, ignored by older apps. |
+| Notes and boards | Links both ways: a note shows a linked board as a preview card (picture and name, click to open); a board lists its linked notes. Make a board from a note (a sticky per heading or line), or save a board's text as a note. |
+| Order | M17 board windows; M18 editor (toolbar, / menu, tables, pictures); M19 folders, tags, sort, views; M20 notes and boards linked and turned into each other. |
+
 ## Phases and quality gates
 
 0. Analysis and baseline (done: backup, tag, branch, baseline tests, secret scan: nothing sensitive, only public anon keys)
@@ -66,6 +77,7 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
 - 2026-12-16: M16, handwriting recognition: select pen strokes, ✍, confirm or correct, insert as text or a formula below the handwriting (which stays). The app's own offline recogniser ($P point clouds, marks matched apart, lines, spaces, exponents and fractions) learns the user's handwriting from corrections, on the device only; the browser's own engine is offered for text where it exists. About 96 % of distorted glyph samples read right first time. Tag `wb-m16-ink`.
 - Not done, owner's call: the hand test on real devices with real PeerJS (all browser tests use the local stand-in) before merging to `main`.
 - Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.
+- 2026-12-16: M17, windows over the board: every window over the board (the selection's settings, the tool list, the symbol and keypad pickers) has a ✕ that shrinks it to a tab at the edge, and a grip to drag it aside (kept per device, double-click to reset). Tag `wb-m17-windows`.
 
 ## Known issues to look at in the bug hunt (found while building)
 

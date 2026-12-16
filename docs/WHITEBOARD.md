@@ -277,6 +277,14 @@ one undo step.
   time and 99 % within the top three (`tests/ink.recognize.test.mjs` requires over 93 % and 97 %). Real handwriting
   varies more, which is what learning is for.
 
+## Windows over the board (M17)
+
+The selected item's settings, the tool list and the symbol and keypad pickers can be moved and closed.
+
+- **✕** shrinks the window to a small tab at the right edge. Click the tab to bring it back; a picker's or the tool list's tab has its own ✕ to close it for good. The settings come back by themselves when you select something else, or when you click the selected item again.
+- **⠿** (the grip) drags the window aside; arrow keys move it too (Shift for bigger steps). It stays inside the board and keeps its place on this device (`localStorage` `ping.wbDockPos`). Double-click the grip to put it back.
+- Code: `wbDock`, `wbDockMin`, `wbDockOpen`, `wbDockTabs` in `index.html`.
+
 ## Not done yet (see ROADMAP.md)
 
 Optional AI (skipped for now).
