@@ -1,0 +1,230 @@
+// Themes and tool packs on the whiteboard, in a real browser: the Math pack's tools, its objects' settings, lazy loading,
+// saving, undo, sharing, and objects from packs this app doesn't have.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { chromium } from 'playwright-core';
+
+const ROOT = process.env.PING_ROOT || fileURLToPath(new URL('..', import.meta.url));   // PING_ROOT: test a build (dist/pwa) instead
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+let server, base, browser;
+function findBrowser() {
+  if (process.env.PING_BROWSER) return { executablePath: process.env.PING_BROWSER };
+  const pw = join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
+  if (existsSync(pw)) for (const d of readdirSync(pw).filter(d => /^chromium-\d+$/.test(d)).sort().reverse())
+    for (const exe of ['chrome-win64/chrome.exe', 'chrome-win/chrome.exe', 'chrome-linux/chrome']) if (existsSync(join(pw, d, exe))) return { executablePath: join(pw, d, exe) };
+  return { channel: 'msedge' };
+}
+before(async () => {
+  server = http.createServer(async (req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html');
+    try { const body = await readFile(join(ROOT, path)); res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream' }); res.end(body); }
+    catch { res.writeHead(404); res.end(); }
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  browser = await chromium.launch(findBrowser());
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+async function session() {
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 860 }, serviceWorkers: 'block', acceptDownloads: true });
+  await ctx.addInitScript(() => {
+    window.PING_WB_LOCAL = true;
+    if (!localStorage.getItem('reminder-by-me.v1')) localStorage.setItem('reminder-by-me.v1', JSON.stringify({ reminders: [], notes: [], settings: { onboarded: true, driveGuideSeen: true, lang: 'en', bannerHidden: true } }));
+  });
+  const errors = [];
+  const watch = (page, who) => { page.on('pageerror', e => errors.push(who + ': ' + e)); page.on('console', m => { if (m.type() === 'error') errors.push(who + ': ' + m.text()); }); page.on('dialog', d => d.accept()); };
+  const host = await ctx.newPage(); watch(host, 'host');
+  await host.goto(base);
+  await host.waitForFunction(() => typeof isActiveWindow !== 'undefined' && isActiveWindow);
+  await host.click('.tabs [data-tab="board"]');
+  await host.waitForFunction(() => wb.board && wb.list.length);
+  return { ctx, host, errors, watch };
+}
+const canvasPt = async (page, x, y) => { const b = await page.locator('#wbCanvas').boundingBox(); return [b.x + x, b.y + y]; };
+async function drag(page, pts, steps = 6) {
+  await page.mouse.move(...await canvasPt(page, ...pts[0])); await page.mouse.down();
+  for (const p of pts.slice(1)) await page.mouse.move(...await canvasPt(page, ...p), { steps });
+  await page.mouse.up();
+}
+const items = page => page.evaluate(() => Object.values(wb.board.items).map(i => ({ id: i.id, type: i.type, text: i.text, x: i.x, y: i.y, from: i.from, to: i.to, author: i.author, votes: i.votes })));
+async function share(host, perms = {}) {
+  await host.evaluate(p => { Object.assign(wb.perms, p); }, perms);
+  await host.click('#wbShareBtn');
+  await host.fill('#wbHostName', 'Host Person');
+  await host.click('[data-wb-share="start"]');
+  await host.waitForSelector('#wbLinkInput');
+  const link = await host.inputValue('#wbLinkInput');
+  await host.click('[data-wb-share="close"]');
+  return link.split('#wb=')[1];
+}
+async function joinAs(s, room, name = 'Anna', { wait = true } = {}) {
+  const g = await s.ctx.newPage(); s.watch(g, 'guest ' + name);
+  await g.goto(base + '#wb=' + room);
+  await g.waitForSelector('#wbJoinName');
+  await g.fill('#wbJoinName', name); await g.click('#wbJoinAsk [data-act="wb-join"]');
+  if (wait) await g.waitForFunction(() => wbJoinState === 'in');
+  return g;
+}
+
+
+const themeMenu = async (h, label) => { await h.click('#wbThemeBtn'); await h.click(`#pop button:has-text("${label}")`); };
+const ptools = h => h.$$eval('[data-wb-ptool]', bs => bs.map(b => b.dataset.wbPtool));
+// How many different colours the canvas shows inside a screen rectangle (a drawn graph has many; empty paper has one or two).
+const colours = (h, r) => h.evaluate(r => {
+  const cv = document.getElementById('wbCanvas'), k = devicePixelRatio || 1, d = cv.getContext('2d').getImageData(r.x * k, r.y * k, r.w * k, r.h * k).data, seen = new Set();
+  for (let i = 0; i < d.length; i += 4) seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
+  return seen.size;
+}, r);
+const objRect = h => h.evaluate(() => { const it = Object.values(wb.board.items).find(i => i.type === 'obj'); const [x, y] = wbToScreen(it.x, it.y); return { x: Math.round(x) + 8, y: Math.round(y) + 8, w: Math.round(it.w * wb.view.z) - 16, h: Math.round(it.h * wb.view.z) - 16 }; });
+
+test('a plain board has no pack tools and has not loaded any pack; the math theme adds its tools and loads the pack on demand', async () => {
+  const s = await session(), h = s.host;
+  assert.deepEqual(await ptools(h), []);
+  assert.equal(await h.evaluate(() => PingPacks.has('math')), false);
+  assert.equal(await h.evaluate(() => wb.board.theme), 'general');
+  await themeMenu(h, 'Mathematics');
+  assert.deepEqual(await ptools(h), ['math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
+  await h.waitForFunction(() => PingPacks.has('math'));
+  assert.equal(await h.evaluate(() => wb.board.theme), 'math');
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('the theme is saved with the board and survives a reload; switching back keeps the objects', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.calc"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'math.calc'));
+  await themeMenu(h, 'General');
+  assert.deepEqual(await ptools(h), []);
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items).filter(i => i.type === 'obj').length), 1);
+  await themeMenu(h, 'Mathematics');
+  await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
+  await h.reload(); await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && wb.board.theme === 'math' && Object.keys(wb.board.items).length);
+  assert.deepEqual(await ptools(h), ['math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
+  await h.waitForFunction(() => PingPacks.has('math'));              // loaded because the board holds a math object
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('a pack can also be switched on by itself, on a general board', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await themeMenu(h, 'General');
+  assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', []]);
+  await h.click('#wbThemeBtn');
+  const pack = h.locator('#pop button', { hasText: '☐' });
+  await pack.click();
+  assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', ['math']]);
+  assert.equal((await ptools(h)).length, 4);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('the graph tool: places an object that really draws, its settings change it, and undo takes the change back', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.graph"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'math.graph'));
+  await h.waitForSelector('[data-wb-field="f1"]');
+  await h.waitForTimeout(200);
+  assert.ok(await colours(h, await objRect(h)) >= 3, 'the graph is drawn');
+  await h.fill('[data-wb-field="f1"]', 'x^2/4');
+  await h.press('[data-wb-field="f1"]', 'Enter');
+  await h.dispatchEvent('[data-wb-field="f1"]', 'change');
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items)[0].data.f1), 'x^2/4');
+  await h.fill('[data-wb-field="f2"]', '1+');                         // unreadable: kept as typed, named on the graph, nothing crashes
+  await h.dispatchEvent('[data-wb-field="f2"]', 'change');
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items)[0].data.f2), '1+');
+  await h.fill('[data-wb-field="xmax"]', '2,5');                       // Swedish decimal comma
+  await h.dispatchEvent('[data-wb-field="xmax"]', 'change');
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items)[0].data.xmax), 2.5);
+  await h.locator('#wbStage').focus();
+  await h.keyboard.press('Control+z'); await h.keyboard.press('Control+z'); await h.keyboard.press('Control+z');
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items)[0].data.f1), 'sin(x)');
+  await h.keyboard.press('Control+z');
+  assert.equal(await h.evaluate(() => Object.keys(wb.board.items).length), 0);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('every Math object can be placed, drawn and saved; broken settings never break the board', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  for (const tool of ['math.graph', 'math.numberline', 'math.fraction', 'math.calc']) {
+    await h.click(`[data-wb-ptool="${tool}"]`);
+    await h.waitForFunction(k => Object.values(wb.board.items).some(i => i.kind === k), tool);
+  }
+  await h.evaluate(() => { for (const it of Object.values(wb.board.items)) { it.data = Object.assign({}, it.data, { f1: '((', expr: '1+', n: 5, d: 8, points: 'x; ;' }); } wbDraw(); });
+  await h.waitForTimeout(200);
+  await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
+  await h.reload(); await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length === 4);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('the calculator shows its answer on the board', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.calc"]');
+  await h.waitForSelector('[data-wb-field="expr"]');
+  await h.fill('[data-wb-field="expr"]', '3,5*2');
+  await h.dispatchEvent('[data-wb-field="expr"]', 'change');
+  const calls = await h.evaluate(() => {
+    const it = Object.values(wb.board.items)[0], seen = [], c = document.createElement('canvas').getContext('2d'), orig = c.fillText.bind(c);
+    c.fillText = (t, ...a) => { seen.push(t); return orig(t, ...a); };
+    PingPacks.registry.kind('math.calc').draw(c, it, { col: x => x, ink: '#000', bg: '#fff', font: 'sans-serif', locale: 'sv' });
+    return seen;
+  });
+  assert.ok(calls.includes('= 7'), JSON.stringify(calls));
+  await s.ctx.close();
+});
+
+test('objects from a pack this app does not have are kept and shown as a placeholder', async () => {
+  const s = await session(), h = s.host;
+  await h.evaluate(() => {
+    const it = { id: 'zz1', type: 'obj', kind: 'future.thing', v: 3, x: 0, y: 0, w: 200, h: 100, z: 1, data: { keep: [1, 2, 3] } };
+    wb.board.items[it.id] = it; wbChanged(); wbFit();
+  });
+  await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
+  await h.reload(); await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && wb.board.items.zz1);
+  assert.deepEqual(await h.evaluate(() => wb.board.items.zz1.data), { keep: [1, 2, 3] });
+  assert.equal(await h.evaluate(() => wb.board.items.zz1.v), 3);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('sharing: guests see the host\'s math objects and theme; what a guest sends is checked', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.fraction"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'math.fraction'));
+  const room = await share(h);
+  const g = await joinAs(s, room, 'Anna');
+  await g.waitForFunction(() => wb.board && Object.values(wb.board.items).some(i => i.kind === 'math.fraction'));
+  assert.equal(await g.evaluate(() => wb.board.theme), 'math');
+  await g.waitForFunction(() => PingPacks.has('math'));
+  // the host changes the theme: the guest follows
+  await themeMenu(h, 'General');
+  await g.waitForFunction(() => wb.board.theme === 'general');
+  // a guest sending a broken object is refused by the host
+  const ok = await g.evaluate(() => {
+    const bad = { id: 'bad1', type: 'obj', kind: 'math.fraction', v: 1, x: 0, y: 0, w: 100, h: 100, z: 1, data: { n: 5, d: 0 } };
+    wb.net.send({ k: 'ops', ops: [{ t: 'put', item: bad }] }); return true;
+  });
+  assert.ok(ok);
+  await h.waitForTimeout(400);
+  assert.equal(await h.evaluate(() => !!wb.board.items.bad1), false);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

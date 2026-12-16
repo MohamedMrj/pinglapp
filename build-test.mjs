@@ -16,8 +16,8 @@ const run = (label, args, env = {}, cwd = ROOT) => {
 };
 const hashes = () => readFileSync(join(ROOT, 'dist', 'BUILD.json'), 'utf8');
 const UNIT = ['parser.test.mjs', 'board.test.mjs', 'sync.test.mjs', 'cloud.test.mjs', 'merge.test.mjs', 'hl.test.cjs', 'sug.test.cjs',
-  'avatar.test.mjs', 'push.test.mjs', 'feedback.test.mjs', 'delete-account.test.mjs'];
-const E2E = ['app.test.mjs', 'board.e2e.test.mjs', 'move.e2e.test.mjs', 'accounts.e2e.test.mjs', 'files.e2e.test.mjs', 'sync.e2e.test.mjs'];
+  'avatar.test.mjs', 'push.test.mjs', 'feedback.test.mjs', 'delete-account.test.mjs', 'math.eval.test.mjs', 'math.graph.test.mjs', 'math.pack.test.mjs', 'packs.registry.test.mjs', 'packs.bundle.test.mjs'];
+const E2E = ['app.test.mjs', 'board.e2e.test.mjs', 'move.e2e.test.mjs', 'accounts.e2e.test.mjs', 'files.e2e.test.mjs', 'sync.e2e.test.mjs', 'packs.e2e.test.mjs'];
 // The portable file has no manifest or service worker and links the legal pages to the site, by design: those two
 // tests check the hosted app's files, so they are skipped for it.
 const PORTABLE_SKIP = ['--test-skip-pattern=the terms and privacy pages', '--test-skip-pattern=install: the manifest'];

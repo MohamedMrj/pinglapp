@@ -7,6 +7,7 @@ import { niceStep, ticks, tickLabel, sample, roots, viewport, cleanWindow } from
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
 const L = (en, sv) => ({ en, sv });
+const ANGLE_LABELS = { en: { rad: 'Radians', deg: 'Degrees' }, sv: { rad: 'Radianer', deg: 'Grader' } };
 const FN_COLORS = ['#1971c2', '#e03131', '#2f9e44'];
 
 // compiled expressions are kept per text and angle mode (drawing happens many times a second)
@@ -36,12 +37,12 @@ const graph = {
   id: 'math.graph', pack: 'math', version: 1, label: L('Function graph', 'Funktionsgraf'),
   defaults: () => ({ w: 480, h: 360, data: { f1: 'sin(x)', f2: '', f3: '', xmin: -10, xmax: 10, ymin: -6, ymax: 6, a: 1, b: 1, c: 0, grid: true, roots: false, angle: 'rad' } }),
   fields: [
-    { key: 'f1', type: 'text', maxLength: 200, label: L('y₁ =', 'y₁ =') }, { key: 'f2', type: 'text', maxLength: 200, label: L('y₂ =', 'y₂ =') }, { key: 'f3', type: 'text', maxLength: 200, label: L('y₃ =', 'y₃ =') },
-    { key: 'a', type: 'number', min: -100, max: 100, slider: true, step: 0.1, label: L('a', 'a') }, { key: 'b', type: 'number', min: -100, max: 100, slider: true, step: 0.1, label: L('b', 'b') }, { key: 'c', type: 'number', min: -100, max: 100, slider: true, step: 0.1, label: L('c', 'c') },
-    { key: 'xmin', type: 'number', min: -1e9, max: 1e9, label: L('x min', 'x min') }, { key: 'xmax', type: 'number', min: -1e9, max: 1e9, label: L('x max', 'x max') },
-    { key: 'ymin', type: 'number', min: -1e9, max: 1e9, label: L('y min', 'y min') }, { key: 'ymax', type: 'number', min: -1e9, max: 1e9, label: L('y max', 'y max') },
-    { key: 'grid', type: 'bool', label: L('Grid', 'Rutnät') }, { key: 'roots', type: 'bool', label: L('Show zeros of y₁', 'Visa nollställen för y₁') },
-    { key: 'angle', type: 'select', options: ['rad', 'deg'], label: L('Angles', 'Vinklar') },
+    { row: 0, key: 'f1', type: 'text', maxLength: 200, label: L('y₁ =', 'y₁ =') }, { row: 0, key: 'f2', type: 'text', maxLength: 200, label: L('y₂ =', 'y₂ =') }, { row: 0, key: 'f3', type: 'text', maxLength: 200, label: L('y₃ =', 'y₃ =') },
+    { row: 1, key: 'a', type: 'number', min: -100, max: 100, slider: true, step: 0.1, label: L('a', 'a') }, { row: 1, key: 'b', type: 'number', min: -100, max: 100, slider: true, step: 0.1, label: L('b', 'b') }, { row: 1, key: 'c', type: 'number', min: -100, max: 100, slider: true, step: 0.1, label: L('c', 'c') },
+    { row: 2, key: 'xmin', type: 'number', min: -1e9, max: 1e9, label: L('x min', 'x min') }, { row: 2, key: 'xmax', type: 'number', min: -1e9, max: 1e9, label: L('x max', 'x max') },
+    { row: 2, key: 'ymin', type: 'number', min: -1e9, max: 1e9, label: L('y min', 'y min') }, { row: 2, key: 'ymax', type: 'number', min: -1e9, max: 1e9, label: L('y max', 'y max') },
+    { row: 3, key: 'grid', type: 'bool', label: L('Grid', 'Rutnät') }, { row: 3, key: 'roots', type: 'bool', label: L('Show zeros of y₁', 'Visa nollställen för y₁') },
+    { row: 3, key: 'angle', type: 'select', options: ['rad', 'deg'], labels: ANGLE_LABELS, label: L('Angles', 'Vinklar') },
   ],
   validate: d => ['f1', 'f2', 'f3'].every(k => d[k] == null || str(d[k], 200)) && ['xmin', 'xmax', 'ymin', 'ymax', 'a', 'b', 'c'].every(k => d[k] == null || num(d[k])) &&
     (d.angle == null || d.angle === 'rad' || d.angle === 'deg'),
@@ -79,13 +80,18 @@ const graph = {
     for (const v of tx) if (Math.abs(v) > 1e-12) text(c, tickLabel(v, ctx.locale), vp.X(v), box.y + box.h + 5, 11, mid, ctx, 'center', 'top');
     for (const v of ty) if (Math.abs(v) > 1e-12) text(c, tickLabel(v, ctx.locale), box.x - 5, vp.Y(v), 11, mid, ctx, 'right', 'middle');
     // a function that can't be read is named, so the empty graph isn't a mystery
-    let n = 0;
+    const legend = [];
     ['f1', 'f2', 'f3'].forEach((k, i) => {
       const src = (d[k] || '').trim(); if (!src) return;
       const f = fn(src, angle);
-      if (!okFn(f)) text(c, `y${i + 1}: ${f.error}`, box.x + 6, box.y + 14 + 15 * n++, 12, ctx.col('#e03131'), ctx);
-      else text(c, `y${i + 1} = ${src}`, box.x + 6, box.y + 14 + 15 * n++, 12, ctx.col(FN_COLORS[i]), ctx);
+      legend.push(okFn(f) ? [`y${i + 1} = ${src}`, FN_COLORS[i]] : [`y${i + 1}: ${f.error}`, '#e03131']);
     });
+    if (legend.length) {
+      c.font = `12px ${ctx.font}`;
+      const lw = Math.min(box.w - 8, Math.max(...legend.map(l => c.measureText(l[0]).width)) + 12);
+      c.save(); c.globalAlpha = 0.85; c.fillStyle = ctx.bg; c.fillRect(box.x + 2, box.y + 2, lw, legend.length * 15 + 6); c.restore();
+      legend.forEach((l, n) => text(c, l[0], box.x + 7, box.y + 15 + 15 * n, 12, ctx.col(l[1]), ctx));
+    }
   },
 };
 
@@ -139,7 +145,7 @@ const fraction = {
   defaults: () => ({ w: 360, h: 150, data: { n: 3, d: 4, style: 'bar', color: '#1971c2' } }),
   fields: [
     { key: 'n', type: 'number', min: 0, max: 100, int: true, label: L('Numerator', 'Täljare') }, { key: 'd', type: 'number', min: 1, max: 24, int: true, label: L('Denominator', 'Nämnare') },
-    { key: 'style', type: 'select', options: ['bar', 'circle'], label: L('Picture', 'Bild') }, { key: 'color', type: 'color', label: L('Colour', 'Färg') },
+    { key: 'style', type: 'select', options: ['bar', 'circle'], labels: { en: { bar: 'Bars', circle: 'Circles' }, sv: { bar: 'Staplar', circle: 'Cirklar' } }, label: L('Picture', 'Bild') }, { key: 'color', type: 'color', label: L('Colour', 'Färg') },
   ],
   validate: d => Number.isInteger(d.n ?? 0) && d.n >= 0 && d.n <= 100 && Number.isInteger(d.d ?? 1) && d.d >= 1 && d.d <= 24 && (d.style == null || d.style === 'bar' || d.style === 'circle') && (d.color == null || /^#[0-9a-f]{6}$/i.test(d.color)),
   draw(c, it, ctx) {
@@ -189,7 +195,7 @@ export function calcResult(expr, angle = 'rad', locale = 'en') {
 const calc = {
   id: 'math.calc', pack: 'math', version: 1, label: L('Calculator', 'Kalkylator'),
   defaults: () => ({ w: 340, h: 120, data: { expr: '2(3 + 4)^2', angle: 'rad' } }),
-  fields: [{ key: 'expr', type: 'text', maxLength: 300, label: L('Calculation', 'Beräkning') }, { key: 'angle', type: 'select', options: ['rad', 'deg'], label: L('Angles', 'Vinklar') }],
+  fields: [{ key: 'expr', type: 'text', maxLength: 300, label: L('Calculation', 'Beräkning') }, { key: 'angle', type: 'select', options: ['rad', 'deg'], labels: ANGLE_LABELS, label: L('Angles', 'Vinklar') }],
   validate: d => (d.expr == null || str(d.expr, 300)) && (d.angle == null || d.angle === 'rad' || d.angle === 'deg'),
   draw(c, it, ctx) {
     card(c, it, ctx);

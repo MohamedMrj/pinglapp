@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { bundle } from './build-packs.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -16,7 +17,9 @@ const MIN = args.has('--minify');
 const SITE = 'https://pinglapp.com/';
 // Everything the hosted app serves (see .nojekyll / CNAME: GitHub Pages publishes the repository root).
 const DEPLOY = ['index.html', 'sw.js', 'manifest.webmanifest', 'privacy.html', 'terms.html', 'Ping.ico', 'CNAME', '.nojekyll',
-  'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+  'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
+  'packs/core.js', 'packs/math.js'];
+const PACK_FILES = ['math'];   // lazy packs; the portable file embeds them as text, the hosted app loads packs/<id>.js
 
 const SCRIPT = /<script(?![^>]*\bsrc\s*=)([^>]*)>([\s\S]*?)<\/script>/gi;
 const STYLE = /<style([^>]*)>([\s\S]*?)<\/style>/gi;
@@ -44,6 +47,12 @@ function minify(html) {
   return html.replace(STYLE, (all, attrs, css) => `<style${attrs}>${esbuild.transformSync(css, { loader: 'css', minify: true }).code.trim()}</style>`);
 }
 
+// the committed packs/*.js must be what src/ builds to
+const freshPacks = await bundle();
+for (const [name, text] of Object.entries(freshPacks)) {
+  const p = join(ROOT, 'packs', name);
+  if (!existsSync(p) || readFileSync(p, 'utf8').replace(/\r\n/g, '\n') !== text) fail(`packs/${name} is out of date: run node build-packs.mjs`);
+}
 const src = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const check = validate(src);
 if (check.problems.length) fail('validation failed:\n  ' + check.problems.join('\n  '));
@@ -56,7 +65,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'pwa'), { recursive: true });
 mkdirSync(join(out, 'portable'), { recursive: true });
 const written = {};
-const put = (rel, data) => { const p = join(out, rel); writeFileSync(p, data); written[rel] = { bytes: statSync(p).size, sha256: sha(data) }; };
+const put = (rel, data) => { const p = join(out, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); written[rel] = { bytes: statSync(p).size, sha256: sha(data) }; };
 
 // hosted app: the same files, only index.html possibly minified
 for (const f of DEPLOY) {
@@ -70,6 +79,10 @@ let portable = html
   .replace(/<link rel="manifest"[^>]*>\s*/i, '')
   .replace(/(<link rel="apple-touch-icon" href=)"apple-touch-icon\.png"/i, `$1"${dataUri('apple-touch-icon.png', 'image/png')}"`)
   .replace(/href="(privacy|terms)\.html"/g, `href="${SITE}$1.html"`);
+const packText = n => { const t = readFileSync(join(ROOT, 'packs', n + '.js'), 'utf8'); if (/<\/script/i.test(t)) fail('packs/' + n + '.js contains </script'); return t; };
+if (!portable.includes('<script src="packs/core.js"></script>')) fail('index.html does not load packs/core.js');
+portable = portable.replace('<script src="packs/core.js"></script>',
+  () => `<script>${packText('core')}</script>\n` + PACK_FILES.map(n => `<script type="text/ping-pack" data-pack="${n}">${packText(n)}</script>`).join('\n'));
 if (/href="[a-z-]+\.(?:html|webmanifest|png)"/.test(portable.replace(/data:[^"]*/g, ''))) fail('the portable file still points at a local file');
 put('portable/pinglapp.html', portable);
 

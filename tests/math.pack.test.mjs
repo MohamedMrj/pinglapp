@@ -7,7 +7,7 @@ import { registerManifests } from '../src/packs/manifests.mjs';
 
 // A canvas stand-in that records what is called and never draws anything.
 function rec() {
-  const calls = [], c = new Proxy({}, { get: (_, k) => k === 'calls' ? calls : (...a) => { calls.push([k, ...a]); return undefined; }, set: (_, k, v) => { calls.push(['set:' + k, v]); return true; } });
+  const calls = [], c = new Proxy({}, { get: (_, k) => k === 'calls' ? calls : k === 'measureText' ? s => ({ width: String(s).length * 6 }) : (...a) => { calls.push([k, ...a]); return undefined; }, set: (_, k, v) => { calls.push(['set:' + k, v]); return true; } });
   return c;
 }
 const ctx = { col: x => x, ink: '#000', bg: '#fff', font: 'sans-serif', locale: 'en' };

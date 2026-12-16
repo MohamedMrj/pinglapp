@@ -180,3 +180,33 @@ test('vote tally counts everyone\'s dots, most first', () => {
   assert.deepEqual(plain(Board.tally(items)), [{ id: 'b', n: 4 }, { id: 'a', n: 3 }]);
   assert.equal(Board.votesBy(items, 'x'), 5);
 });
+
+// ------------------------------------------------------------------ pack objects (type "obj")
+test('pack objects: shape and size are checked even when no pack is loaded', () => {
+  const ok = { id: 'o1', type: 'obj', kind: 'math.graph', v: 1, x: 0, y: 0, w: 100, h: 80, data: { f1: 'x' } };
+  assert.ok(Board.validItem(ok));
+  const bad = patch => Board.validItem(Object.assign({}, ok, patch));
+  assert.ok(!bad({ kind: 'nodot' })); assert.ok(!bad({ kind: 'Math.Graph' })); assert.ok(!bad({ kind: 5 })); assert.ok(!bad({ kind: '../x.y' }));
+  assert.ok(!bad({ data: null })); assert.ok(!bad({ data: [] })); assert.ok(!bad({ data: 'x' })); assert.ok(!bad({ data: undefined }));
+  assert.ok(!bad({ data: { big: 'x'.repeat(61000) } }));
+  assert.ok(!bad({ w: -1 })); assert.ok(!bad({ x: NaN })); assert.ok(!bad({ h: '80' })); assert.ok(!bad({ id: 'a b' })); assert.ok(!bad({ z: Infinity }));
+});
+test('pack objects: a guest may add, move and delete one but cannot change its author, lock it or turn it into something else', () => {
+  const b = Board.newBoard('t'), host = { host: true }, g = { cid: 'g1', canEdit: true };
+  const it = { id: 'o1', type: 'obj', kind: 'math.graph', v: 1, x: 0, y: 0, w: 100, h: 80, data: { f1: 'x' } };
+  const put = Board.accept(b, { t: 'put', item: it }, g); assert.equal(put.item.author, 'g1'); Board.apply(b, [put]);
+  assert.equal(Board.accept(b, { t: 'put', item: Object.assign({}, it, { type: 'rect' }) }, g), null);          // type change
+  const moved = Board.accept(b, { t: 'put', item: Object.assign({}, it, { x: 50, author: 'someone else', locked: true }) }, g);
+  assert.equal(moved.item.x, 50); assert.equal(moved.item.author, 'g1'); assert.equal(moved.item.locked, undefined);
+  assert.ok(Board.accept(b, { t: 'del', id: 'o1' }, g));
+  assert.equal(Board.accept(b, { t: 'put', item: Object.assign({}, it, { data: [] }) }, host), null);                // even the host's own ops are checked
+});
+test('boards have a theme and packs from the start', () => {
+  const b = Board.newBoard('x'); assert.equal(b.theme, 'general'); assert.deepEqual(plain(b.packs), []);
+});
+test('pack objects: move and scale like any box', () => {
+  const it = { id: 'o1', type: 'obj', kind: 'math.graph', v: 1, x: 10, y: 20, w: 100, h: 80, data: {} };
+  Board.moveItem(it, 5, -5); assert.deepEqual([it.x, it.y], [15, 15]);
+  Board.scaleItem(it, 15, 15, 2, 0.5); assert.deepEqual([it.x, it.y, it.w, it.h], [15, 15, 200, 40]);
+  assert.ok(Board.isBox(it)); assert.ok(!Board.hasText(it)); assert.deepEqual(plain(Board.bounds(it)), { x: 15, y: 15, w: 200, h: 40 });
+});

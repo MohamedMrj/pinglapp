@@ -36,3 +36,7 @@ Gate for each phase: all tools really work, existing features unaffected, unit +
 ## Status log
 
 - 2026-12-16: Phase 0 done. Existing repo already had history and a remote; kept as is.
+- 2026-12-16: Bug hunt skipped on request (to do later). Build system done (esbuild, `docs/BUILD.md`): hosted PWA + portable file, reproducible, existing suites pass on both and on the minified build. Tag `wb-m1-packs`.
+- 2026-12-16: Whiteboard foundation M1 (`docs/WHITEBOARD.md`): registry of themes, packs and object kinds; `obj` item type with versioned data and placeholders for unknown kinds; theme menu; pack tools in the toolbar; objects' settings bar; lazy-loaded pack bundles (`packs/*.js`); theme shared with guests. Math pack phase 1 part 1: function graph, number line, fraction picture, calculator card; safe expression engine (decimal comma, degrees/radians). 305 unit + 155 browser tests green.
+- Next: Math phase 1 part 2: formula typesetting (own TeX-subset engine, tested in scratch), symbol palette, calculator keypad, geometry instruments; then toolbar pinning/presets UI.
+- Decision to confirm with the owner: formulas are typeset by an own small engine rather than KaTeX (KaTeX produces HTML + web fonts, which cannot be drawn on the board canvas, exported to PNG/PDF or recoloured for dark mode without a heavy detour). KaTeX stays an option for the portable export.

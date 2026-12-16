@@ -1,0 +1,54 @@
+# Whiteboard: themes, tool packs and objects
+
+## Concepts
+
+- **Theme**: a board's starting point (`board.theme`, default `general`). It decides which packs are on and in which order their tools show.
+  Themes are about *what you work on* (teaching maths, software design ...), not about looks. Light/dark mode and paper colour stay separate.
+- **Tool pack** (`board.packs`): extra tools that can be switched on for a board on top of its theme. Any combination works.
+- **Object kind**: one sort of board object a pack adds, e.g. `math.graph`. Stored as a normal board item:
+  `{ id, type: 'obj', kind: 'math.graph', v: 1, x, y, w, h, z, author, data: { ... } }`.
+- Changing the theme or packs never touches objects. An object whose pack is not loaded (or that comes from a newer app, `v` too high)
+  is kept untouched and shown as a dashed placeholder, so nothing is lost between versions or between people.
+
+## Where things live
+
+| Path | Role |
+|---|---|
+| `src/packs/registry.mjs` | the registry: kinds, packs, themes; board meta, toolbar order, object checks, field editing, presets (pure, tested in Node) |
+| `src/packs/manifests.mjs` | names and tools of every pack and theme (always loaded, small) |
+| `src/packs/<pack>/pack.mjs` | the kinds of a pack: defaults, fields, validation, drawing (loaded only when a board uses the pack) |
+| `src/math/eval.mjs` | the safe maths engine (no `eval`): tokeniser, parser, closures, number formatting |
+| `src/entry/*.mjs` | tiny entry points bundled to `packs/core.js` and `packs/<pack>.js` |
+| `packs/*.js` | generated bundles, committed so GitHub Pages can serve them. `npm run build:packs` regenerates; `build.mjs` and a test fail if they are stale |
+| `index.html` | the page side: loading (`wbLoadPack`), drawing (`wbDrawObj`), pack tools in the toolbar, theme menu, the field bar, sharing of theme and packs |
+
+## Adding a pack (the recipe)
+
+1. `src/packs/<id>/pack.mjs`: export `register(reg)` that calls `reg.registerKind({ id: '<id>.<name>', pack, version, label, defaults, fields, validate, draw })` for each kind.
+   `draw(c, item, ctx)` gets a canvas context and `ctx = { col, ink, bg, font, locale }`; always draw through `ctx.col()` so dark mode works.
+   Fields (`text`, `number` (optionally `slider`), `select` (with `labels`), `bool`, `color`) become the object's settings bar automatically; `row` groups fields on one line.
+2. Add the pack and its tools to `src/packs/manifests.mjs` (and a theme if it has one). Add `src/entry/<id>.mjs` and its line in `build-packs.mjs`.
+3. Add toolbar icons in `WB_PACK_ICON` in `index.html` (or the first letter of the tool name is used), and the pack file to `DEPLOY`/`PACK_FILES` in `build.mjs` and `ASSETS` in `sw.js`.
+4. Tests: kinds are testable with a recording canvas (see `tests/math.pack.test.mjs`); put end-to-end checks in `tests/packs.e2e.test.mjs`.
+5. `npm run build:packs`, then `npm run test:dist`.
+
+Rules for kinds: keep state in plain `data` (it is saved, synced, undone and exported like any item); validate everything (other people can send anything);
+never run user text as code (use `src/math/eval.mjs`); never throw from `draw`; raise `version` and add `migrate(data, from)` when the data format changes
+(old objects must keep loading).
+
+## Offline and the portable file
+
+- Hosted: `sw.js` pre-caches `packs/core.js` and every pack file, so packs work offline once the app has been installed.
+- Portable (`dist/portable/pinglapp.html`): the core is inlined and each pack is embedded as `<script type="text/ping-pack" data-pack="id">`; `wbLoadPack` runs it on demand.
+
+## Math pack, phase 1 (done)
+
+Function graph (up to three functions, parameters a/b/c with sliders, window, grid, zeros, radians or degrees, asymptotes handled),
+number line (range, step, marked points that can be expressions), fraction picture (bars or circles, mixed number, decimal, percent),
+calculator card (exact fraction next to the decimal, error messages, radians or degrees). Decimal comma works in the settings and in expressions.
+
+## Not done yet (see ROADMAP.md)
+
+Equation editor / LaTeX typesetting and the symbol palette, calculator keypad, geometry instruments, equation solving, exercises with
+hidden answers, the other nine packs, roles and capabilities with server-side enforcement, toolbar pinning and presets UI
+(the registry already supports pinned tools and presets), handwriting recognition, optional AI.

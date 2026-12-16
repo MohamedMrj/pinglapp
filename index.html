@@ -796,6 +796,15 @@ a.btn { color: var(--ink); text-decoration: none; }
 .wb-tools hr { border: 0; border-top: 1px solid var(--line); margin: 3px 4px; width: auto; }
 .wb-style { left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 10px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 130px); }
 .wb-grp { display: flex; gap: 4px; align-items: center; }
+.wb-fields { display: flex; flex-direction: column; gap: 6px; align-items: center; max-width: min(760px, 100%); }
+.wb-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; }
+.wb-f { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.wb-f .wb-fin { width: 5.6em; padding: 3px 6px; font-size: .85rem; min-height: 0; }
+.wb-f .wb-fin.wide { width: 13em; }
+.wb-f select { font-size: .85rem; padding: 2px 4px; }
+.wb-f input[type="range"] { width: 90px; }
+.wb-f output { min-width: 2.4em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wb-f input[type="color"] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .wb-grp + .wb-grp { border-left: 1px solid var(--line); padding-left: 10px; }
 .wb-lbl { font-size: calc(12px * var(--ts, 1)); color: var(--muted); }
 .wb-sw { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); background: var(--sw); cursor: pointer; padding: 0; }
@@ -1077,6 +1086,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <div class="wb-people" id="wbPeople" hidden></div>
           <span class="spacer"></span>
           <button class="btn sm" type="button" id="wbFollowBtn" data-act="wb-follow" hidden></button>
+          <button class="btn sm" type="button" id="wbThemeBtn" data-act="wb-theme" aria-haspopup="menu" data-i18n="wbThemeBtn">Tema ▾</button>
           <button class="btn sm" type="button" id="wbTimerBtn" data-act="wb-timer" data-i18n="wbTimerBtn">⏱ Timer</button>
           <button class="btn sm" type="button" id="wbVoteBtn" data-act="wb-vote" data-i18n="wbVoteBtn">Prickröstning</button>
           <button class="btn sm" type="button" id="wbExportBtn" data-act="wb-export" data-i18n="wbExportBtn">Exportera ▾</button>
@@ -2066,6 +2076,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
   </div>
 </div>
 
+<script src="packs/core.js"></script>
 <script>
 // The last few errors in this window, for "Rapportera ett problem" (sent only if the person leaves "Skicka med teknisk
 // information" ticked, and shown to them first). Messages and where in the code, nothing else.
@@ -2827,21 +2838,29 @@ const Sug = (() => {
 // A board is { id, title, created, modified, items: { id: item }, perms, room }. Every change travels as an op:
 // { t: 'put', item } (add or replace one item) or { t: 'del', id }. The host's copy is the one that counts.
 const Board = (() => {
-  const TYPES = new Set(['stroke', 'rect', 'ellipse', 'diamond', 'triangle', 'line', 'arrow', 'text', 'sticky', 'image']);
-  const BOXES = new Set(['rect', 'ellipse', 'diamond', 'triangle', 'text', 'sticky', 'image']);
+  const TYPES = new Set(['stroke', 'rect', 'ellipse', 'diamond', 'triangle', 'line', 'arrow', 'text', 'sticky', 'image', 'obj']);
+  const BOXES = new Set(['rect', 'ellipse', 'diamond', 'triangle', 'text', 'sticky', 'image', 'obj']);
   const SHAPES = new Set(['rect', 'ellipse', 'diamond', 'triangle']);
   const isBox = it => !!it && BOXES.has(it.type);
   const isLine = it => !!it && (it.type === 'line' || it.type === 'arrow');
   const hasText = it => !!it && (SHAPES.has(it.type) || it.type === 'sticky' || it.type === 'text');
   const rid = (n = 16) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => (b % 36).toString(36)).join(''); };
   const defaultPerms = () => ({ edit: 'all', editOthers: true, images: true, approve: false, follow: false, laser: true, export: true });
-  const newBoard = (title = '', now = Date.now()) => ({ id: rid(), title, created: now, modified: now, items: {}, perms: defaultPerms(), room: null });
+  const newBoard = (title = '', now = Date.now()) => ({ id: rid(), title, created: now, modified: now, items: {}, perms: defaultPerms(), room: null, theme: 'general', packs: [] });
   const clone = x => x == null ? x : JSON.parse(JSON.stringify(x));
 
   // ---------------------------------------------------------------- checking what arrives from other people
   const num = v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e7;
   const str = (v, max) => v == null || (typeof v === 'string' && v.length <= max);
   const color = v => v == null || v === 'none' || (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v));
+  // A pack object (type 'obj'): { kind: 'pack.name', v: version, data: {...} }. Its own pack checks the data when that pack
+  // is loaded; otherwise only the shape and size are checked, and the object is kept untouched.
+  function validObj(it) {
+    const P = typeof PingPacks !== 'undefined' && PingPacks.registry;
+    if (P) return P.validObj(it);
+    if (typeof it.kind !== 'string' || !/^[a-z][a-z0-9-]{0,31}\.[a-z][a-z0-9-]{0,47}$/.test(it.kind) || !it.data || typeof it.data !== 'object' || Array.isArray(it.data)) return false;
+    try { return JSON.stringify(it.data).length <= 60000; } catch (e) { return false; }
+  }
   // An item is accepted only if every field has a sensible type and size (anyone with the link can send anything).
   function validItem(it) {
     if (!it || typeof it !== 'object' || Array.isArray(it)) return false;
@@ -2856,6 +2875,7 @@ const Board = (() => {
     if (it.type === 'stroke') return Array.isArray(it.pts) && it.pts.length > 0 && it.pts.length <= 20000 && it.pts.every(p => Array.isArray(p) && p.length >= 2 && num(p[0]) && num(p[1]));
     if (isLine(it)) return [it.x1, it.y1, it.x2, it.y2].every(num) && str(it.from, 64) && str(it.to, 64);
     if (![it.x, it.y, it.w, it.h].every(num) || it.w < 0 || it.h < 0) return false;
+    if (it.type === 'obj') return validObj(it);
     if (it.type === 'image') return typeof it.src === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(it.src) && it.src.length < 2.2e6;
     return true;
   }
@@ -6299,6 +6319,7 @@ Object.assign(T.en, {
 });
 const WB_T = {
   en: {
+    wbThemeBtn: 'Theme ▾', wbThemeH: 'Board theme', wbPacksH: 'Tool packs', wbPackOffline: 'These tools could not be loaded. Check your connection and try again.',
     wbLedByHost: 'The host is leading: your view follows theirs.', wbViewOnly: 'You can look but not change this board. The host decides who can edit.',
     wbNoLaser: 'The host has switched off the laser pointer for guests.', wbNoImages: 'The host has switched off pictures for guests.',
     wbHintPen: '✏️ Pen mode: only the pen draws now. A hand resting on the screen is ignored; drag with a finger to move the board, pinch to zoom.',
@@ -6351,6 +6372,7 @@ const WB_T = {
     wbFull: 'Fullscreen', wbFullExit: 'Exit fullscreen', wbSideHide: 'Hide your boards', wbSideShow: 'Show your boards',
   },
   sv: {
+    wbThemeBtn: 'Tema ▾', wbThemeH: 'Tavlans tema', wbPacksH: 'Verktygspaket', wbPackOffline: 'Verktygen kunde inte laddas. Kontrollera anslutningen och försök igen.',
     wbLedByHost: 'Värden leder: din vy följer värdens.', wbViewOnly: 'Du kan titta men inte ändra tavlan. Värden bestämmer vem som får redigera.',
     wbNoLaser: 'Värden har stängt av laserpekaren för gäster.', wbNoImages: 'Värden har stängt av bilder för gäster.',
     wbHintPen: '✏️ Pennläge: nu ritar bara pennan. En hand som vilar mot skärmen räknas inte; dra med ett finger för att flytta tavlan, nyp för att zooma.',
@@ -6622,12 +6644,63 @@ function wbDrawItem(c, it, items, o = {}) {
     }
   } else if (it.type === 'text') {
     if (!hideText) wbText(c, it, it.fs || 20, stroke, '');
+  } else if (it.type === 'obj') {
+    wbDrawObj(c, it, o);
   } else if (it.type === 'image') {
     const img = wbImage(it.src);
     if (img) c.drawImage(img, it.x, it.y, it.w, it.h); else { c.fillStyle = dk ? '#2b3035' : '#e9ecef'; c.fillRect(it.x, it.y, it.w, it.h); }
   }
   c.restore();
 }
+// ---------------------------------------------------------------- tool packs: loading, drawing their objects
+// Each pack is a script (packs/<id>.js, or embedded text in the portable file) that is loaded the first time a board
+// uses it: for its tools, or because the board already holds one of its objects. Until then the object shows a placeholder.
+const wbPacks = () => (typeof PingPacks !== 'undefined' && PingPacks.registry) || null;
+const wbPackLoading = new Map(), wbPackFailed = new Map();
+function wbLoadPack(id) {
+  const P = wbPacks();
+  if (!P || !P.pack(id)) return Promise.reject(new Error('unknown pack'));
+  if (PingPacks.has(id)) return Promise.resolve();
+  if (wbPackLoading.has(id)) return wbPackLoading.get(id);
+  const done = () => PingPacks.has(id) ? undefined : Promise.reject(new Error('the pack did not register'));
+  const p = new Promise((res, rej) => {
+    const s = document.createElement('script'), emb = document.querySelector(`script[type="text/ping-pack"][data-pack="${id}"]`);
+    if (emb) { s.textContent = emb.textContent; document.head.append(s); s.remove(); res(); return; }
+    s.src = 'packs/' + id + '.js'; s.onload = () => res(); s.onerror = () => { s.remove(); rej(new Error('could not load the pack')); };
+    document.head.append(s);
+  }).then(done).finally(() => wbPackLoading.delete(id));
+  wbPackLoading.set(id, p);
+  return p;
+}
+// Load a pack in the background and redraw when it is there (a failed load is not retried for 30 seconds).
+function wbWantPack(id) {
+  const P = wbPacks();
+  if (!P || !P.pack(id) || PingPacks.has(id) || wbPackLoading.has(id)) return;
+  if (Date.now() - (wbPackFailed.get(id) || 0) < 30000) return;
+  wbLoadPack(id).then(() => { wbDraw(); wbRenderStyle(); wbRenderTools(); }, () => { wbPackFailed.set(id, Date.now()); });
+}
+// The packs a board needs: the ones switched on, and those of the objects it holds.
+function wbBoardPacks(board) {
+  const P = wbPacks(), need = new Set();
+  if (!P || !board) return need;
+  for (const id of P.boardMeta(board).active) need.add(id);
+  for (const it of Object.values(board.items || {})) if (it.type === 'obj') need.add(String(it.kind).split('.')[0]);
+  return need;
+}
+const wbEnsureBoardPacks = () => { for (const id of wbBoardPacks(wb.board)) wbWantPack(id); };
+function wbDrawObj(c, it, o) {
+  const P = wbPacks(), k = P && P.kind(it.kind), dk = !!o.dark;
+  if (k && P.drawable(it)) {
+    try { k.draw(c, it, { col: x => wbCol(x, dk), ink: wbCol('#1e1e1e', dk), bg: wbCol('#ffffff', dk), font: WB_FONT, locale: lang() }); return; }
+    catch (e) { /* a broken object shows the placeholder instead of stopping the board */ }
+  } else wbWantPack(String(it.kind).split('.')[0]);
+  c.save(); c.setLineDash([6, 5]); c.strokeStyle = wbCol('#868e96', dk); c.lineWidth = 1.5; c.fillStyle = dk ? '#2b3035' : '#f1f3f5';
+  c.fillRect(it.x, it.y, it.w, it.h); c.strokeRect(it.x, it.y, it.w, it.h); c.setLineDash([]);
+  c.fillStyle = wbCol('#868e96', dk); c.font = `14px ${WB_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.save(); c.beginPath(); c.rect(it.x, it.y, it.w, it.h); c.clip(); c.fillText(String(it.kind), it.x + it.w / 2, it.y + it.h / 2); c.restore();
+  c.restore();
+}
+
 function wbSelBounds() {
   const items = wbItems(), list = [...wb.sel].map(id => items[id]).filter(Boolean);
   return list.length ? Board.unionBounds(list, items) : null;
@@ -7291,8 +7364,90 @@ function wbRenderTools() {
     const pressed = name === 'smart' ? wb.smart : name === wb.tool;
     const off = !['select', 'hand', 'laser', 'smart', 'templates'].includes(name) && !wbCanCreate(name);
     return `<button type="button" data-wb-tool="${name}" title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${pressed}"${off ? ' disabled' : ''}>${wbSvg(name)}</button>`;
+  }).join('') + wbPackToolsHtml();
+}
+// The tools of the packs this board has on (its theme's and the ones the user added), as the registry orders them.
+const WB_PACK_ICON = {
+  'math.graph': '<path d="M3.5 3.5v14h14"/><path d="M5.5 14c2-1 3-8 5-8s2.5 6 6 7"/>', 'math.numberline': '<path d="M2.5 11h16M5 8.5v5M10.5 8.5v5M16 8.5v5"/><circle cx="10.5" cy="11" r="1.6" fill="currentColor"/>',
+  'math.fraction': '<path d="M5 10.5h11M10.5 3.5v4M10.5 13.5v4"/>', 'math.calc': '<rect x="4.5" y="3" width="12" height="15" rx="1.8"/><path d="M7 6.5h7M7.5 10h1M10.5 10h1M13.5 10h0M7.5 13.5h1M10.5 13.5h1M13.5 13.5h0"/>',
+};
+function wbPackToolsHtml() {
+  const P = wbPacks();
+  if (!P || !wb.board) return '';
+  const tools = P.toolbar(wb.board, wbPackPrefs());
+  if (!tools.length) return '';
+  const off = !wbCanCreate('obj');
+  return '<hr>' + tools.map(x => {
+    const label = (x.tool.label && (x.tool.label[lang()] || x.tool.label.en)) || x.tool.id;
+    const icon = WB_PACK_ICON[x.id] ? `<svg viewBox="0 0 21 21" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WB_PACK_ICON[x.id]}</svg>` : esc(label.slice(0, 1));
+    return `<button type="button" data-wb-ptool="${esc(x.id)}" title="${esc(label)}" aria-label="${esc(label)}"${off ? ' disabled' : ''}>${icon}</button>`;
   }).join('');
 }
+const wbPackPrefs = () => { const P = wbPacks(); try { return P ? P.cleanPrefs(JSON.parse(wbStore('ping.wbPackPrefs'))) : {}; } catch (e) { return {}; } };
+// A pack tool puts a new object in the middle of the view and selects it; its settings appear in the bar below.
+async function wbPlacePackTool(toolId) {
+  const P = wbPacks();
+  if (!P || !wb.board) return;
+  if (!wbCanCreate('obj')) { toast(t(wbGuest() && wb.me.canEdit ? 'wbNoImages' : 'wbViewOnly')); return; }
+  const entry = P.toolbar(wb.board, wbPackPrefs()).find(x => x.id === toolId);
+  if (!entry) return;
+  try { await wbLoadPack(entry.pack); } catch (e) { toast(t('wbPackOffline')); return; }
+  const [cx, cy] = wbHostViewCenter(), items = wbItems();
+  const jitter = (Object.values(items).filter(i => i.type === 'obj').length % 6) * 18;
+  const it = P.create(entry.tool.kind, cx + jitter, cy + jitter, uid(), { z: wbTopZ(), author: wb.me.cid });
+  items[it.id] = it; wb.sel.clear(); wb.sel.add(it.id);
+  wbSetTool('select');
+  wbCommit({ [it.id]: null });
+}
+$('wbTools').addEventListener('click', e => {
+  const b = e.target.closest('[data-wb-ptool]'); if (b) wbPlacePackTool(b.dataset.wbPtool);
+});
+
+// ---------------------------------------------------------------- theme and packs menu
+function wbThemeMenu(anchor) {
+  const P = wbPacks();
+  if (!P || !wb.board || wbGuest()) return;
+  const m = P.boardMeta(wb.board), nm = o => (o.name && (o.name[lang()] || o.name.en)) || o.id;
+  const items = [[t('wbThemeH'), () => { }, {}]];
+  for (const th of P.themes()) items.push([(th.id === m.theme ? '● ' : '○ ') + nm(th), () => wbSetTheme(th.id)]);
+  items.push([t('wbPacksH'), () => { }, {}]);
+  for (const pk of P.packs()) items.push([(m.stored.includes(pk.id) || P.theme(m.theme).packs.includes(pk.id) ? '☑ ' : '☐ ') + nm(pk), () => wbTogglePack(pk.id, !m.stored.includes(pk.id))]);
+  openPop(anchor, items);
+}
+function wbApplyMeta(meta) {
+  wb.board.theme = meta.theme; wb.board.packs = meta.packs;
+  if (wbHosting()) wb.net.all({ k: 'theme', theme: wb.board.theme, packs: wb.board.packs });
+  wbChanged(); wbRenderTools(); wbEnsureBoardPacks();
+}
+function wbSetTheme(id) { const P = wbPacks(); if (P && wb.board && !wbGuest()) wbApplyMeta(P.setTheme(wb.board, id)); }
+function wbTogglePack(id, on) { const P = wbPacks(); if (P && wb.board && !wbGuest()) wbApplyMeta(P.setPack(wb.board, id, on)); }
+
+// ---------------------------------------------------------------- an object's own settings (its pack describes the fields)
+function wbFieldHtml(f, it) {
+  const L = f.label && (f.label[lang()] || f.label.en) || f.key, v = it.data[f.key], key = esc(f.key);
+  const wrap = body => `<label class="wb-f"><span>${esc(L)}</span>${body}</label>`;
+  if (f.type === 'bool') return `<label class="wb-f wb-fc"><input type="checkbox" data-wb-field="${key}"${v ? ' checked' : ''}><span>${esc(L)}</span></label>`;
+  if (f.type === 'select') {
+    const lab = (f.labels && (f.labels[lang()] || f.labels.en)) || {};
+    return wrap(`<select data-wb-field="${key}">${f.options.map(o => { const val = o && o.value !== undefined ? o.value : o; return `<option value="${esc(val)}"${val === v ? ' selected' : ''}>${esc(lab[val] || val)}</option>`; }).join('')}</select>`);
+  }
+  if (f.type === 'color') return wrap(`<input type="color" data-wb-field="${key}" value="${esc(v || '#1971c2')}">`);
+  if (f.type === 'number' && f.slider) return wrap(`<input type="range" data-wb-field="${key}" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${esc(v ?? 0)}"><output>${esc(v ?? 0)}</output>`);
+  const val = f.type === 'number' ? String(v ?? '').replace('.', lang() === 'sv' ? ',' : '.') : (v ?? '');
+  return wrap(`<input class="input wb-fin${f.type === 'text' ? ' wide' : ''}" type="text"${f.type === 'number' ? ' inputmode="decimal"' : ''} data-wb-field="${key}" value="${esc(val)}" maxlength="${f.maxLength || 40}" spellcheck="false" autocomplete="off">`);
+}
+function wbFieldInput(el, commit) {
+  const id = [...wb.sel][0], it = id && wbItems()[id], P = wbPacks();
+  if (!it || it.type !== 'obj' || it.locked || !wbEditable(it) || !P) return;
+  const f = P.fieldsOf(it).find(x => x.key === el.dataset.wbField); if (!f) return;
+  if (!wb.fieldEdit || wb.fieldEdit.id !== id) wb.fieldEdit = { id, before: Board.clone(it) };
+  const next = P.setField(it, f.key, f.type === 'bool' ? el.checked : el.value);
+  if (next) { wbItems()[id] = next; if (el.type === 'range' && el.nextElementSibling) el.nextElementSibling.textContent = next.data[f.key]; wbLive([id]); wbDraw(); }
+  if (commit) { const before = wb.fieldEdit.before; wb.fieldEdit = null; wbCommit({ [id]: before }); wbRenderStyle(); }
+}
+$('wbStyle').addEventListener('input', e => { const el = e.target.closest('[data-wb-field]'); if (el && el.type !== 'checkbox' && el.tagName !== 'SELECT') wbFieldInput(el, false); });
+$('wbStyle').addEventListener('change', e => { const el = e.target.closest('[data-wb-field]'); if (el) wbFieldInput(el, true); });
+
 $('wbTools').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-tool]'); if (!b) return;
   const name = b.dataset.wbTool;
@@ -7323,6 +7478,14 @@ function wbRenderStyle() {
   if (editable && sel.length && has('text', 'rect', 'ellipse', 'diamond', 'triangle', 'sticky'))
     parts.push(`<button type="button" class="btn sm ghost" data-wb-style="font" data-v="-1" title="${esc(t('wbSmaller'))}">A−</button><button type="button" class="btn sm ghost" data-wb-style="font" data-v="1" title="${esc(t('wbBigger'))}">A+</button>`);
   if (editable && sel.length === 1 && Board.isLine(cur)) parts.push(`<button type="button" class="btn sm ghost" data-wb-style="head" title="${esc(t('wbToggleHead'))}">${cur.type === 'arrow' ? '→' : '—'}</button>`);
+  if (sel.length === 1 && cur.type === 'obj' && editable) {
+    const P = wbPacks(), fields = P ? P.fieldsOf(cur) : [];
+    if (fields.length) {
+      const rows = new Map();                                       // fields with the same `row` sit on one line
+      for (const f of fields) { const r = f.row || 0; rows.set(r, (rows.get(r) || '') + wbFieldHtml(f, cur)); }
+      parts.push(`<span class="wb-fields">${[...rows.keys()].sort((x, y) => x - y).map(r => `<span class="wb-row">${rows.get(r)}</span>`).join('')}</span>`);
+    }
+  }
   if (sel.length) {
     const acts = [];
     if (editable) acts.push(['front', '⤒', t('wbFront')], ['back', '⤓', t('wbBack')], ['dup', '⧉', t('wbDuplicate')]);
@@ -7333,7 +7496,7 @@ function wbRenderStyle() {
   bar.innerHTML = parts.map(p => `<span class="wb-grp">${p}</span>`).join('');
   bar.hidden = !parts.length || !!wb.editing;
 }
-$('wbStyle').addEventListener('mousedown', e => e.preventDefault());
+$('wbStyle').addEventListener('mousedown', e => { if (!e.target.closest('input, select, textarea, label')) e.preventDefault(); });   // the buttons keep the board's focus; the object's fields take it
 $('wbStyle').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-style]'); if (!b) return;
   const k = b.dataset.wbStyle, v = b.dataset.v, sel = wb.sel.size > 0;
@@ -7395,7 +7558,9 @@ function wbNormalize(b) {
   b = b && typeof b === 'object' ? b : {};
   const items = {};
   for (const it of Object.values(b.items || {})) if (Board.validItem(it)) items[it.id] = it;
-  return Object.assign(Board.newBoard(''), b, { items, perms: Object.assign(Board.defaultPerms(), b.perms || {}) });
+  const theme = typeof b.theme === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(b.theme) ? b.theme : 'general';
+  const packs = (Array.isArray(b.packs) ? b.packs : []).filter(x => typeof x === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(x)).slice(0, 24);
+  return Object.assign(Board.newBoard(''), b, { items, perms: Object.assign(Board.defaultPerms(), b.perms || {}), theme, packs });
 }
 function wbSaveSoon() {
   if (!wb.board || wbGuest()) return;
@@ -7420,7 +7585,7 @@ function wbLoadBoard(b, role = 'local') {
   $('wbTitle').value = b.title || '';
   const v = wb.views.get(b.id);
   requestAnimationFrame(() => { if (v) { wb.view = Object.assign({}, v); wbViewChanged(); } else wbFit(); });
-  wbUi(); wbRenderList(); wbDraw();
+  wbUi(); wbRenderList(); wbDraw(); wbEnsureBoardPacks();
 }
 async function wbOpen(id) {
   if (wbHosting() && wb.board && wb.board.id !== id) { if (!confirm(t('wbStopToSwitch'))) return; wbStopSharing(); }
@@ -7524,6 +7689,7 @@ $('wbTitle').addEventListener('input', () => {
 
 // ---------------------------------------------------------------- export
 async function wbImagesReady() {
+  await Promise.all([...wbBoardPacks(wb.board)].map(id => wbLoadPack(id).catch(() => { })));
   await Promise.all(Object.values(wbItems()).filter(i => i.type === 'image').map(i => new Promise(res => { const img = wbImage(i.src); if (img) res(); else { const im = wb.images.get(i.src); im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); setTimeout(res, 3000); } })));
 }
 function wbCanvasImage() {
@@ -7705,7 +7871,7 @@ function wbOnJoin(pid, meta) {
 }
 function wbWelcome(p) {
   p.waiting = false; wb.admitted.add(p.cid); p.canEdit = wbCanEdit(p.cid);
-  wb.net.send(p.pid, { k: 'welcome', you: { pid: p.pid, color: p.color, canEdit: p.canEdit }, title: wb.board.title, items: wb.board.items, perms: wb.perms,
+  wb.net.send(p.pid, { k: 'welcome', you: { pid: p.pid, color: p.color, canEdit: p.canEdit }, title: wb.board.title, items: wb.board.items, perms: wb.perms, theme: wb.board.theme, packs: wb.board.packs,
     people: wbPeopleList(), timer: wb.timerEnd ? wb.timerEnd - Date.now() : null, vote: wb.vote, view: wbHostView() });
   wbPushPeople(); wbRenderRequests();
   toast(t('wbJoined', p.name));
@@ -7806,7 +7972,7 @@ function wbOnGuestMsg(m) {
     case 'kick': wb.kicked = true; break;
     case 'end': wb.ended = true; break;
     case 'welcome': {
-      const b = wbNormalize({ id: 'guest-' + wb.room, title: m.title, items: m.items, perms: m.perms });
+      const b = wbNormalize({ id: 'guest-' + wb.room, title: m.title, items: m.items, perms: m.perms, theme: m.theme, packs: m.packs });
       wb.perms = b.perms; wb.me.canEdit = !!(m.you && m.you.canEdit); wb.me.pid = m.you && m.you.pid; wb.me.color = (m.you && m.you.color) || WB_PEOPLE[1];
       wb.guests = Array.isArray(m.people) ? m.people : [];
       wb.vote = m.vote || null; wb.timerEnd = m.timer ? Date.now() + m.timer : null;
@@ -7843,6 +8009,7 @@ function wbOnGuestMsg(m) {
     case 'view': wb.hostView = m.v; if (m.v && (wb.follow || wb.perms.follow || m.summon)) { if (m.summon) toast(t('wbSummoned')); wbCenterOn(m.v.cx, m.v.cy, m.v.z); } break;
     case 'timer': wb.timerEnd = m.left ? Date.now() + m.left : null; wbTick(); break;
     case 'vote': wb.vote = m.vote || null; if (wb.vote && wb.vote.active) toast(t('wbVoteStarted', wb.vote.per)); wbUiBanner(); wbDraw(); break;
+    case 'theme': if (wb.board) { const n = wbNormalize({ theme: m.theme, packs: m.packs }); wb.board.theme = n.theme; wb.board.packs = n.packs; wbRenderTools(); wbEnsureBoardPacks(); } break;
     case 'title': if (wb.board) { wb.board.title = String(m.title || '').slice(0, 120); $('wbTitle').value = wb.board.title; } break;
   }
 }
@@ -7954,7 +8121,7 @@ function wbUiTop() {
   $('wbFollowBtn').hidden = !(g || host) || waiting;
   $('wbFollowBtn').textContent = t(g ? (wb.follow || wb.perms.follow ? 'wbFollowing' : 'wbFollow') : 'wbSummon');
   $('wbFollowBtn').setAttribute('aria-pressed', String(g && (wb.follow || wb.perms.follow)));
-  $('wbTimerBtn').hidden = g; $('wbVoteBtn').hidden = g;
+  $('wbTimerBtn').hidden = g; $('wbVoteBtn').hidden = g; $('wbThemeBtn').hidden = g || waiting;
   $('wbExportBtn').hidden = g && (!wb.perms.export || waiting);
   $('wbLive').hidden = !host;
   const tab = document.querySelector('.tabs [data-tab="board"]');
@@ -8134,6 +8301,7 @@ function wbAct(name, b) {
     case 'share': wbOpenShare(); break;
     case 'leave': wbLeave(); break;
     case 'follow': wbGuest() ? wbToggleFollow() : wbSummon(); break;
+    case 'theme': wbThemeMenu(b); break;
     case 'timer': wbTimerMenu(b); break;
     case 'vote': wbVoteMenu(b); break;
     case 'export': openPop(b, [[t('wbExportPng'), () => wbExport('png')], [t('wbExportPdf'), () => wbExport('pdf')], ...(wbGuest() ? [[t('wbSaveCopy'), wbSaveCopy]] : [[t('wbDownloadFile'), () => wbExport('file')]])]); break;
