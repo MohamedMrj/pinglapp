@@ -4,23 +4,31 @@ State as of 2026-12-16. Read this first, then `docs/ROADMAP.md` (decisions, mile
 
 ## Where things stand
 
-- Repo: `c:\Users\nrk37877\Desktop\pinglapp\pinglapp`, branch `feature/whiteboard-packs`.
-- The last commit is M14, the bug hunt (tag `wb-m14-bughunt`).
-- The owner pushed everything up to `24f5efc`. M14 is not pushed. The owner pushes; never push yourself.
+- Repo: `c:\Users\nrk37877\Desktop\pinglapp\pinglapp`. This round (M17–M20) was built on `feature/notes-ux`, merged into `main` and pushed to origin (`main` only; the milestone tags are local).
+- **The owner authorised pushing this round only** ("keep working until everything is ready for production, then push to main and commit"). The general rule still holds: never push unless the owner says so for that round.
 
-| Milestone | Commit | Tag | Content |
-|---|---|---|---|
-| M1–M8 | … | `wb-m1-packs` … `wb-m8-biz-story-learn` | Pack system, all 10 packs, workspaces, themes |
-| M9 | `4f1c57a` (owner's commit) | `wb-m9-solve` | Equation solver with steps and exact fractions |
-| M10 | `0630aef` | `wb-m10-systems` | Systems of linear equations by elimination |
-| M11 | `7c9fbc2` | `wb-m11-construct` | Text-based geometry with draggable points |
-| M12 | `7a8576b` | `wb-m12-stats` | Statistics card: measures, box plot, histogram, bars, dots |
-| M13 | `710de21` | `wb-m13-tree` | Probability trees with exact products and marked events |
-| M14 | `46ae2c5` | `wb-m14-bughunt` | Bug hunt: board journal on close, host-counted poll votes, vendored libraries |
-| M15 | `b600ebb` | `wb-m15-roles` | Roles enforced by the host (editor, contributor, viewer, watch only), quick set-ups, items hidden from guests |
-| M16 | see `git log` | `wb-m16-ink` | Handwriting recognition: own offline recogniser that learns, plus the browser's engine |
+| Milestone | Tag | Content |
+|---|---|---|
+| M1–M8 | `wb-m1-packs` … `wb-m8-biz-story-learn` | Pack system, all 10 packs, workspaces, themes |
+| M9–M13 | `wb-m9-solve` … `wb-m13-tree` | Solver, systems, geometry, statistics, probability trees |
+| M14 | `wb-m14-bughunt` | Bug hunt: board journal, host-counted poll votes, vendored libraries |
+| M15 | `wb-m15-roles` | Roles enforced by the host |
+| M16 | `wb-m16-ink` | Handwriting recognition (the owner confirmed it works live) |
+| M17 | `wb-m17-windows` | Every window over the board has ✕ (shrinks to a tab) and a grip to drag it aside |
+| M18 | `wb-m18-editor` | Notes: one formatted page (ProseMirror, `packs/notes.js`), Ctrl+A, / menu, tables, pictures |
+| M19 | `wb-m19-folders` | Notes: nested folders, tags as filters, sort, list/cards/compact views |
+| M20 | `wb-m20-links` | Notes and boards: board cards in notes, the board's 📝 button, note → board and board → note |
 
-The last full build-test was green: 773 unit tests, 176 portable E2E, 178 minified E2E (M16).
+The last full build-test was green: 795 unit tests, 183 portable E2E, 185 minified E2E (M20).
+Notes are documented in `docs/NOTES.md`.
+
+### Open questions for the owner
+
+- **File attachments in notes** (files that are not pictures): not built. Storing them raises storage cost and what
+  may be kept, so it needs the owner's decision.
+- Test live: the new notes editor on a phone (typing, the / menu, selecting text), and folders syncing between two
+  devices.
+- Still open from before: confirm the app's own TeX engine instead of KaTeX; more maths tools.
 
 ## What the app is
 
@@ -30,23 +38,9 @@ Pinglapp is a Swedish/English PWA for reminders, notes and a whiteboard ("Tavla"
 - It is deployed to GitHub Pages from the repo root, with a Supabase backend.
 - The whiteboard packs live in `src/packs/` and are built into the committed bundles in `packs/*.js`.
 
-## Next steps (owner must choose)
+## Next steps
 
-The owner asked whether the branch is ready to merge to `main` (merging deploys to production through GitHub Pages). The answer given: after the bug hunt (now done), I recommended a hand test on real devices before merging. **Decision (owner, 2026-12-16): skip it for now and test these live in production after the merge:**
-- live sharing with real PeerJS between two networks, one of them a phone (every browser test uses the local stand-in);
-- an account syncing a board that holds pack objects;
-- the privacy page change (jsDelivr removed) going live together with `vendor/`.
-
-`main` has no commits of its own, so the merge is a fast-forward. The owner merges and pushes.
-
-1. Roles (M15) and handwriting (M16) are done. Roles are enforced by the host with no database change (owner's choice: live boards never reach Supabase). Handwriting: own offline recogniser plus the browser's engine (owner's choice). AI is skipped for now.
-2. Open for the owner to choose: more maths tools, or the hand test on real devices (sharing, sync, roles, handwriting with a real pen) before or after merging.
-3. Cloudflare Turnstile is still loaded from Cloudflare: it can't be pinned or vendored. It is a service, not a CDN copy of a library.
-4. Smaller open points:
-   - confirm with the owner that the app's own TeX engine is used instead of KaTeX;
-   - licence notices;
-   - handwriting (offline-first, comes last);
-   - optional AI (server-side, with consent, later).
+The owner chooses: the open questions above, more maths tools, or a hand test on real devices. Cloudflare Turnstile is still loaded from Cloudflare (a service, which cannot be vendored).
 
 ## Architecture in brief
 
@@ -70,7 +64,7 @@ The owner asked whether the branch is ready to merge to `main` (merging deploys 
 - **Build:**
   - `node build-packs.mjs` writes `packs/*.js`; `--check` verifies they are up to date.
   - `node build.mjs` writes `dist/pwa` and `dist/portable/pinglapp.html`.
-  - `sw.js` uses cache `ping-v8` and precaches all pack bundles. The `vendor/` files are cached when first used.
+  - `sw.js` uses cache `ping-v9` and precaches all pack bundles, `packs/notes.js` included. The `vendor/` files are cached when first used.
   - Vendored libraries are in `vendor/` (see `vendor/README.md`). `build.mjs` fails on a CDN address or an SRI mismatch.
 - **Board journal:** `wbFlush` (on `pagehide`/hidden) copies an unsaved board into localStorage under `ping.wbj.<id>`; `wbRecoverJournals` puts it in the database at start.
 - **Handwriting:** `src/ink/recognize.mjs` (pure, tested in `tests/ink.recognize.test.mjs`) is in `packs/core.js` as the helper `ink.read`; the page part is `wbInkOpen`/`wbInkInsert` (the selection bar's ✍, `data-wb-style="read"`). Learned templates: localStorage `ping.inkLearned`.

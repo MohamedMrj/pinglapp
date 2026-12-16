@@ -446,6 +446,18 @@ kbd { font-size: calc(12px * var(--ts, 1)); line-height: 1; padding: 2px 5px; bo
 .note-list.cards .npv { font-size: calc(13px * var(--ts, 1)); color: var(--muted); margin: 4px 0 6px; line-height: 1.45; }
 .note-list.cards .npv div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 721px) { .notes.cards-view:not(.side-hidden) { grid-template-columns: 380px minmax(0, 1fr); } }
+/* M20: a board in a note */
+.board-card { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: default; user-select: none; max-width: 560px; }
+.board-card.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+.board-card .bc-thumb { flex: none; width: 96px; height: 64px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center; }
+.board-card .bc-thumb svg { width: 100%; height: 100%; display: block; }
+.board-card .bc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.board-card .bc-kind { font-size: calc(12px * var(--ts, 1)); color: var(--muted); font-weight: 600; }
+.board-card .bc-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-card .bc-meta { font-size: calc(12.5px * var(--ts, 1)); color: var(--muted); }
+.board-card.missing { border-style: dashed; }
+.board-card.missing .bc-thumb { opacity: .4; }
+.md .board-ref { font-weight: 600; }
 .note-list .ntags { font: calc(12px * var(--ts, 1)) var(--mono); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-btn { display: inline-flex; }
 .split-btn .btn:first-child { border-radius: 8px 0 0 8px; }
@@ -1213,6 +1225,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <div class="wb-people" id="wbPeople" hidden></div>
           <span class="spacer"></span>
           <button class="btn sm" type="button" id="wbFollowBtn" data-act="wb-follow" hidden></button>
+          <button class="btn sm" type="button" id="wbNotesBtn" data-act="wb-notes" title="Anteckningar som länkar till tavlan, och att göra tavlan till en anteckning" data-i18n-title="wbNotesTitle" aria-haspopup="menu">📝 Anteckningar</button>
           <button class="btn sm" type="button" id="wbThemeBtn" data-act="wb-theme" aria-haspopup="menu" data-i18n="wbThemeBtn">Tema ▾</button>
           <button class="btn sm" type="button" id="wbTimerBtn" data-act="wb-timer" data-i18n="wbTimerBtn">⏱ Timer</button>
           <button class="btn sm" type="button" id="wbVoteBtn" data-act="wb-vote" data-i18n="wbVoteBtn">Prickröstning</button>
@@ -4523,6 +4536,7 @@ function renderMarkdown(src) {
       out.push(`<div class="tbl" data-sl="${tl}"><table><thead><tr>${head.map(c => `<th>${inlineMd(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inlineMd(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
       continue;
     }
+    if ((m = line.trim().match(/^\[([^\]\n]*)\]\(ping-board:[\w-]{1,64}\)$/))) { flushPara(); closeList(); out.push(`<p class="board-ref" data-sl="${i}">▦ ${esc(m[1])}</p>`); i++; continue; }
     if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flushPara(); closeList(); out.push(`<h${m[1].length} data-sl="${i}">${inlineMd(m[2])}</h${m[1].length}>`); i++; continue; }
     if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flushPara(); closeList(); out.push(`<hr data-sl="${i}">`); i++; continue; }   // ---, ***, ___, * * *
     if ((m = line.match(/^>\s?(.*)$/))) { flushPara(); closeList(); out.push(`<blockquote data-sl="${i}">${inlineMd(m[1])}</blockquote>`); i++; continue; }
@@ -5504,6 +5518,147 @@ $('noteTree').addEventListener('drop', e => {
   e.preventDefault(); row.classList.remove('drop'); $('noteTree').classList.remove('dragging');
   moveNote(S.notes.find(n => n.id === id), row.dataset.folder);
 });
+// ---------------------------------------------------------------- notes and boards (M20)
+// A note links a board with a line of its own, [▦ Title](ping-board:ID), shown in the note as a card. The board lists the
+// notes that link to it. A note can become a board, and a board's text a note (src/notes/boards.mjs).
+Object.assign(T.en, {
+  boardCardKind: 'Board', boardOpen: 'Open', boardMissing: 'This board is not on this device', boardItems: n => n + (n === 1 ? ' thing' : ' things'),
+  fmtBoard: 'Board', boardPick: 'Link a board', boardNone: 'No boards yet', boardNewFromNote: 'New board made from this note', boardNewEmpty: 'New empty board',
+  boardMade: 'The board is made, and the note links to it.', boardLinkedHere: 'The board is linked in the note.',
+  wbNotes: 'Notes', wbNotesTitle: 'Notes that link to this board, and turning the board into a note', wbNoteLink: 'Link in a note…', wbNoteNew: 'New note about this board',
+  wbToNote: 'Save the board’s text as a note', wbToNoteDone: 'The board’s text is a note now.', wbLinked: n => `Linked in “${n}”.`, wbNoNotes: 'No note links to this board yet.',
+  wbLeaveFirst: 'Leave the shared board first.',
+  wbNoteWords: { other: 'Other', links: 'Connections', votes: n => n + (n === 1 ? ' vote' : ' votes') },
+});
+Object.assign(T.sv, {
+  boardCardKind: 'Tavla', boardOpen: 'Öppna', boardMissing: 'Tavlan finns inte på den här enheten', boardItems: n => n + (n === 1 ? ' sak' : ' saker'),
+  fmtBoard: 'Tavla', boardPick: 'Länka en tavla', boardNone: 'Inga tavlor än', boardNewFromNote: 'Ny tavla gjord av anteckningen', boardNewEmpty: 'Ny tom tavla',
+  boardMade: 'Tavlan är gjord, och anteckningen länkar till den.', boardLinkedHere: 'Tavlan är länkad i anteckningen.',
+  wbNotes: 'Anteckningar', wbNotesTitle: 'Anteckningar som länkar till tavlan, och att göra tavlan till en anteckning', wbNoteLink: 'Länka i en anteckning…', wbNoteNew: 'Ny anteckning om tavlan',
+  wbToNote: 'Spara tavlans text som anteckning', wbToNoteDone: 'Tavlans text är nu en anteckning.', wbLinked: n => `Länkad i ”${n}”.`, wbNoNotes: 'Ingen anteckning länkar till tavlan än.',
+  wbLeaveFirst: 'Lämna den delade tavlan först.',
+  wbNoteWords: { other: 'Övrigt', links: 'Kopplingar', votes: n => n + (n === 1 ? ' röst' : ' röster') },
+});
+const NB = () => (typeof PingNotes !== 'undefined' ? PingNotes.Boards : null);
+let boardsKnown = false;                       // the list of boards on this device has been read (wb.list)
+async function boardsLoad() { if (!boardsKnown) { await wbLoadList(); boardsKnown = true; } }
+let boardsLoading = null;
+function boardInfo(id) {
+  if (!boardsKnown) { if (!boardsLoading) boardsLoading = boardsLoad().catch(() => { }); return {}; }
+  const b = wb.list.find(x => x.id === id);
+  if (!b) return { missing: true };
+  return { title: b.title || t('wbUntitled'), meta: t('boardItems', b.n) + ' · ' + fmtWhen(new Date(b.modified)), modified: b.modified };
+}
+// A small drawing of a board for its card: its shapes, lines and pen strokes, scaled to fit. Every value was checked by
+// Board.validItem (numbers, #colours), so nothing from the board can get into the markup as anything else.
+const boardThumbs = new Map();
+async function boardThumb(id) {
+  const info = wb.list.find(x => x.id === id), key = id + ':' + (info ? info.modified : 0);
+  if (boardThumbs.has(key)) return boardThumbs.get(key);
+  let b = null; try { b = JSON.parse(await kv.get('board-' + id)); } catch (e) { }
+  const items = Object.values((b && b.items) || {}).filter(i => Board.validItem(i) && !i.hidden).sort((p, q) => (p.z || 0) - (q.z || 0)).slice(0, 400);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const it of items) {
+    if (it.type === 'stroke') it.pts.forEach(p => grow(p[0], p[1]));
+    else if (Board.isLine(it)) { grow(it.x1, it.y1); grow(it.x2, it.y2); }
+    else { grow(it.x, it.y); grow(it.x + it.w, it.y + it.h); }
+  }
+  let svg = '';
+  if (items.length && isFinite(x0)) {
+    const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), pad = Math.max(w, h) * 0.04, sw = Math.max(w, h) / 120;
+    const col = (c, d) => (c && c !== 'none' ? c : d);
+    const parts = items.map(it => {
+      if (it.type === 'stroke') { const step = Math.max(1, Math.ceil(it.pts.length / 40)); return `<polyline fill="none" stroke="${col(it.stroke, '#495057')}" stroke-width="${sw}" points="${it.pts.filter((p, k) => k % step === 0).map(p => p[0] + ',' + p[1]).join(' ')}"/>`; }
+      if (Board.isLine(it)) return `<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${col(it.stroke, '#868e96')}" stroke-width="${sw}"/>`;
+      if (it.type === 'text') return `<rect x="${it.x}" y="${it.y + it.h * 0.3}" width="${Math.min(it.w, (it.text || '').length * (it.fs || 16) * 0.55) || it.w}" height="${it.h * 0.4}" fill="#868e96" rx="${sw}"/>`;
+      if (it.type === 'ellipse') return `<ellipse cx="${it.x + it.w / 2}" cy="${it.y + it.h / 2}" rx="${it.w / 2}" ry="${it.h / 2}" fill="${col(it.fill, 'none')}" stroke="${col(it.stroke, '#adb5bd')}" stroke-width="${sw}"/>`;
+      const fill = it.type === 'sticky' ? col(it.fill, '#fff3a3') : it.type === 'image' || it.type === 'obj' ? '#e9ecef' : col(it.fill, 'none');
+      return `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="${sw * 2}" fill="${fill}" stroke="${it.type === 'sticky' ? 'none' : col(it.stroke, '#adb5bd')}" stroke-width="${sw}"/>`;
+    });
+    svg = `<svg viewBox="${x0 - pad} ${y0 - pad} ${w + 2 * pad} ${h + 2 * pad}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${parts.join('')}</svg>`;
+  }
+  boardThumbs.set(key, svg);
+  return svg;
+}
+// Open a board from a note's card: the board tab, that board.
+async function openBoardFromNote(id) {
+  flushNote();
+  await boardsLoad();
+  if (!wb.list.some(b => b.id === id)) { await wbLoadList(); if (!wb.list.some(b => b.id === id)) { toast(t('boardMissing')); return; } }
+  if (wbGuest()) { toast(t('wbLeaveFirst')); return; }
+  const started = wbStarted;
+  wbStore('ping.wbLast', id);
+  showTab('board');
+  if (started && (!wb.board || wb.board.id !== id)) await wbOpen(id);
+}
+// The notes that link to a board.
+const notesLinking = id => (NB() ? liveNotes().filter(n => (n.text || '').includes('ping-board:' + id) && NB().boardRefs(n.text).includes(id)) : []);
+// Add a link to a board at the end of a note (from the board's side).
+function appendBoardRef(n, id, title) {
+  if (curNote === n) noteSync();
+  n.text = (n.text || '').replace(/\s+$/, '') + (n.text && n.text.trim() ? '\n\n' : '') + NB().boardRefText(id, title);
+  n.modified = Date.now();
+  if (curNote === n && NE) NE.setText(n.text, { keep: true });
+  save(); renderNotes();
+}
+// ---- from the note: the toolbar's More menu and the / menu
+async function noteBoardMenu(anchor) {
+  if (!NE || !NB()) return;
+  if (noteReadOnly()) { toast(t('noteReadOnlyToast')); return; }
+  await boardsLoad();
+  const boards = wb.list.slice(0, 40);
+  openPop(anchor, [
+    ...boards.map(b => ['▦ ' + (b.title || t('wbUntitled')), () => { NE.insertBoard(b.id, b.title || t('wbUntitled')); }]),
+    ...(boards.length ? [] : [['(' + t('boardNone') + ')', () => { }]]),
+    ['＋ ' + t('boardNewFromNote'), () => boardFromCurNote()],
+    ['＋ ' + t('boardNewEmpty'), () => boardFromCurNote(true)],
+  ], { noFocus: true });
+}
+// A new board, made from the open note (or empty, named after it); the note gets a card for it where the cursor is.
+async function boardFromCurNote(empty) {
+  if (!NE || !NB() || noteReadOnly()) return;
+  noteSync();
+  const text = curNote ? curNote.text : '';
+  const made = empty ? { title: curNote ? noteTitle(curNote) : t('wbUntitled'), items: [] }
+    : NB().boardFromNote(text, { rid: () => Board.rid(), author: wb.me.cid, untitled: t('wbUntitled') });
+  const b = Board.newBoard(made.title || t('wbUntitled'));
+  for (const it of made.items) if (Board.validItem(it)) b.items[it.id] = it;
+  try { await kv.set('board-' + b.id, JSON.stringify(b)); } catch (e) { toast(t('wbSaveFailed', e.message || String(e))); return; }
+  cloudSchedule();
+  await wbLoadList(); boardsKnown = true;
+  NE.insertBoard(b.id, b.title);
+  toast(t('boardMade'), t('boardOpen'), () => openBoardFromNote(b.id));
+}
+// ---- from the board: the 📝 button
+function wbNotesCount() {
+  const btn = $('wbNotesBtn'); if (!btn) return;
+  const g = wbGuest(), n = wb.board && !g ? notesLinking(wb.board.id).length : 0;
+  btn.hidden = !NB() || !wb.board || (g && !wb.perms.export);
+  btn.textContent = '📝 ' + t('wbNotes') + (n ? ' ' + n : '');
+}
+function wbNotesMenu(anchor) {
+  const B = NB(), b = wb.board; if (!B || !b) return;
+  const g = wbGuest(), title = b.title || t('wbUntitled');
+  const toNote = () => {
+    const md = B.noteFromBoard(b, { link: !g, words: t('wbNoteWords') });
+    showTab('notes'); newNote(md || '# ' + title);
+    toast(t('wbToNoteDone'));
+  };
+  if (g) { openPop(anchor, [['⇄ ' + t('wbToNote'), toNote]]); return; }
+  const linked = notesLinking(b.id);
+  openPop(anchor, [
+    ...linked.map(n => ['📝 ' + noteTitle(n), () => openNote(n.id)]),
+    ...(linked.length ? [] : [['(' + t('wbNoNotes') + ')', () => { }]]),
+    ['🔗 ' + t('wbNoteLink'), () => {
+      const notes = sortedNotes().filter(n => !linked.includes(n) && !(n.shared && n.shared.role === 'read')).slice(0, 40);
+      openPop(anchor, notes.map(n => [noteTitle(n), () => { appendBoardRef(n, b.id, title); wbNotesCount(); toast(t('wbLinked', noteTitle(n)), t('boardOpen'), () => openNote(n.id)); }]));
+    }],
+    ['＋ ' + t('wbNoteNew'), () => { showTab('notes'); newNote('# ' + title + '\n\n' + B.boardRefText(b.id, title) + '\n\n'); }],
+    ['⇄ ' + t('wbToNote'), toNote],
+  ]);
+}
+
 // ---------------------------------------------------------------- notes: the editor
 // The open note is one formatted page you type in (src/notes/editor.mjs, in packs/notes.js): Ctrl+A, selecting and
 // copying work as anywhere else. The note is still kept as Markdown: the page is written back into curNote.text a
@@ -5577,6 +5732,7 @@ function noteSlashItems(ed) {
     it('⇢', 'fmtFlow', 'diagram flow chart flöde', run('flow')),
     it('❝', 'fmtQuote', 'quote citat', run('quote')),
     it('―', 'fmtHr', 'divider line hr avdelare linje', run('hr')),
+    it('▦', 'fmtBoard', 'board whiteboard canvas tavla whiteboard', () => noteBoardMenu({ ownerDocument: document, getBoundingClientRect: () => NE.caretRect() || $('noteEditor').getBoundingClientRect() })),
     it('📅', 'fmtDate', 'date today datum idag', run('date'), false),
     it('🔗', 'fmtLink', 'link url länk', run('link'), false),
     it('⏰', 'fmtRemindShort', 'remind reminder påminn påminnelse', run('remind'), false),
@@ -5587,6 +5743,7 @@ function noteEditorInit() {
   NE = PingNotes.createNoteEditor($('noteEditor'), {
     text: curNote ? curNote.text : '', t, placeholder: () => t('notePh2'),
     hl: Hl, flowHtml: code => flowHtml(code, 0),
+    boardInfo, boardThumb: id => boardThumb(id), openBoard: id => openBoardFromNote(id),
     imageSrc: src => (String(src).startsWith('ping-img:') ? imgCache.get(src.slice(9)) || null : src),
     readOnlyNow: () => noteReadOnly(), readOnly: () => toast(t('noteReadOnlyToast')),
     onChange: noteChanged, onSelection: noteToolsState,
@@ -6543,7 +6700,11 @@ function wbFit() {
   if (wbLed()) return;
   const b = Board.unionBounds(Object.values(wbItems()), wbItems());
   if (!b) { wbCenterOn(0, 0, 1); return; }
-  wbCenterOn(b.x + b.w / 2, b.y + b.h / 2, Math.min(2, (stage.clientWidth - 80) / Math.max(1, b.w), (stage.clientHeight - 80) / Math.max(1, b.h)));
+  // the tool rail lies over the board's left edge: fit into the room right of it
+  const rail = $('wbTools'), rr = rail && !rail.hidden && rail.offsetWidth ? rail.getBoundingClientRect() : null;
+  const left = rr ? Math.max(0, Math.min(stage.clientWidth / 3, rr.right - stage.getBoundingClientRect().left)) : 0;
+  const z = Math.min(2, (stage.clientWidth - left - 80) / Math.max(1, b.w), (stage.clientHeight - 80) / Math.max(1, b.h));
+  wbCenterOn(b.x + b.w / 2 - left / 2 / Math.max(0.1, Math.min(8, z)), b.y + b.h / 2, z);
 }
 // Guests whose host leads ("everyone follows my view") can't move their own view.
 function wbLed() {
@@ -7981,9 +8142,11 @@ async function wbLoadList() {
     }
   } catch (e) { }
   wb.list = out.sort((a, b) => b.modified - a.modified);
+  boardsKnown = true;
   wbRenderList();
 }
 function wbRenderList() {
+  if (NE) NE.refreshBoards();
   const cur = wb.board && wb.board.id;
   $('wbList').innerHTML = wb.list.map(b => `<li data-id="${esc(b.id)}" aria-selected="${b.id === cur}"><span class="nm">${esc(b.title || t('wbUntitled'))}</span><small>${esc(fmtDay(new Date(b.modified)))}</small><button type="button" class="btn ghost sm" data-wb-more title="${esc(t('wbMore'))}" aria-label="${esc(t('wbMore'))}">⋯</button></li>`).join('')
     || `<li class="empty-h">${esc(t('wbNoBoards'))}</li>`;
@@ -8617,7 +8780,7 @@ function wbApplyVote(cid, id, d) {
 }
 
 // ---------------------------------------------------------------- page chrome: top bar, people, banner, share dialog
-function wbUi() { wbRenderTools(); wbRenderStyle(); wbUiTop(); wbUiBanner(); wbRenderPeople(); wbRenderRequests(); wbTick(); }
+function wbUi() { wbRenderTools(); wbRenderStyle(); wbUiTop(); wbNotesCount(); wbUiBanner(); wbRenderPeople(); wbRenderRequests(); wbTick(); }
 function wbUiTop() {
   const g = wbGuest(), host = wbHosting(), waiting = g && !wb.board;
   $('wbTitle').readOnly = g;
@@ -8823,6 +8986,7 @@ function wbAct(name, b) {
     case 'theme': wbThemeMenu(b); break;
     case 'timer': wbTimerMenu(b); break;
     case 'vote': wbVoteMenu(b); break;
+    case 'notes': wbNotesMenu(b); break;
     case 'export': openPop(b, [[t('wbExportPng'), () => wbExport('png')], [t('wbExportPdf'), () => wbExport('pdf')], ...(wbGuest() ? [[t('wbSaveCopy'), wbSaveCopy]] : [[t('wbDownloadFile'), () => wbExport('file')]])]); break;
     case 'zoom-in': wbZoomAt(1.2); break;
     case 'zoom-out': wbZoomAt(1 / 1.2); break;
@@ -9038,7 +9202,7 @@ document.addEventListener('click', e => {
     case 'trash-empty': emptyTrash(); break;
     case 'new-note-menu': newNoteMenu(b); break;
     case 'note-tools-more': openPop(b, [['</> ' + t('codeInsert'), () => openCodeDlg()], ['⇢ ' + t('fmtFlow'), () => applyFmt('flow')],
-      ['― ' + t('fmtHr'), () => applyFmt('hr')], ['📅 ' + t('fmtDate'), () => applyFmt('date')]], { noFocus: true }); break;
+      ['― ' + t('fmtHr'), () => applyFmt('hr')], ['📅 ' + t('fmtDate'), () => applyFmt('date')], ['▦ ' + t('fmtBoard') + '…', () => noteBoardMenu(b)]], { noFocus: true }); break;
     case 'note-block': noteBlockMenu(b); break;
     case 'close-link': closeLinkDlg(); break;
     case 'close-folder': closeFolderDlg(); break;

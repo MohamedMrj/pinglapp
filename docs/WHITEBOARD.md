@@ -285,6 +285,10 @@ The selected item's settings, the tool list and the symbol and keypad pickers ca
 - **⠿** (the grip) drags the window aside; arrow keys move it too (Shift for bigger steps). It stays inside the board and keeps its place on this device (`localStorage` `ping.wbDockPos`). Double-click the grip to put it back.
 - Code: `wbDock`, `wbDockMin`, `wbDockOpen`, `wbDockTabs` in `index.html`.
 
+## Boards and notes (M20)
+
+The **📝 Anteckningar** button above the board lists the notes that link to it, links it in another note, makes a new note about it, or saves the board's text as a note. A note can also become a board. The details are in `docs/NOTES.md`. The board's own file format did not change: links live in the notes.
+
 ## Not done yet (see ROADMAP.md)
 
 Optional AI (skipped for now).

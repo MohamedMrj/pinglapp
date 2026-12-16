@@ -18,6 +18,12 @@ export const schema = new Schema({
     },
     blockquote: { group: 'block', content: 'paragraph+', defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
     horizontal_rule: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
+    // a link to a board, shown as a card (M20)
+    board_ref: {
+      group: 'block', atom: true, selectable: true, draggable: true, attrs: { id: {}, title: { default: '' } },
+      parseDOM: [{ tag: 'div[data-board-ref]', getAttrs: el => (/^[\w-]{1,64}$/.test(el.getAttribute('data-board-ref') || '') ? { id: el.getAttribute('data-board-ref'), title: el.getAttribute('data-title') || '' } : false) }],
+      toDOM: n => ['div', { 'data-board-ref': n.attrs.id, 'data-title': n.attrs.title, class: 'board-ref' }, '▦ ' + n.attrs.title],
+    },
     code_block: {
       group: 'block', content: 'text*', marks: '', code: true, defining: true,
       attrs: { lang: { default: '' }, info: { default: '' } },

@@ -586,7 +586,7 @@ test('notes toolbar: checklist, table and picture are on it; code, diagram and d
   assert.equal(await page.locator('#noteTools [data-fmt="hr"]').count(), 0);
   await page.locator('#noteText p').click(); await page.keyboard.press('End');
   await page.click('#noteTools [data-act="note-tools-more"]');
-  assert.deepEqual(await page.locator('#pop button').allInnerTexts(), ['</> Infoga kod', '⇢ Diagram', '― Avdelare', '📅 Datum och tid']);
+  assert.deepEqual(await page.locator('#pop button').allInnerTexts(), ['</> Infoga kod', '⇢ Diagram', '― Avdelare', '📅 Datum och tid', '▦ Tavla…']);
   await page.click('#pop button:has-text("Avdelare")');
   assert.match(await page.evaluate(() => { noteSync(); return curNote.text; }), /---/, 'the divider went into the note');
   assert.equal((await page.innerText('#notePinBtn')).trim(), 'Fäst överst');
@@ -1235,6 +1235,78 @@ test('notes folders sync: a folder is part of the note, and an older device that
   });
   assert.deepEqual(r.folders, ['Arbete', 'Arbete/Projekt', '', '']);
   assert.equal(r.kept, undefined, 'only the empty folder is lost, never a note\'s folder');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+// ------------------------------------------------------------------ notes and boards (M20)
+const noteTextNow = page => page.evaluate(() => { noteSync(); return curNote && curNote.text; });
+
+test('notes and boards: a note becomes a board, the note shows it as a card, and the board\'s text comes back as a note', async () => {
+  const text = '# Retro\n\n## Bra\n\n- Snabb demo\n- [x] Klart i tid\n\n## Bättre\n\n- Fler tester';
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'r', text, created: 1, modified: 1 }] } });
+  await tab(page, 'notes');
+  await page.evaluate(() => NE.focus('end'));
+  await page.keyboard.press('Enter');
+  await page.click('#noteTools [data-act="note-tools-more"]');
+  await page.click('#pop button:has-text("Tavla")');
+  await page.click('#pop button:has-text("Ny tavla gjord av anteckningen")');
+  await page.waitForSelector('#noteText .board-card');
+  assert.match(await noteTextNow(page), /- Fler tester\n\n\[Retro\]\(ping-board:[\w-]+\)$/);
+  assert.equal(await page.locator('#noteText .board-card .bc-title').innerText(), 'Retro');
+  await page.waitForFunction(() => document.querySelector('#noteText .board-card .bc-thumb svg rect'));
+  assert.match(await page.locator('#noteText .board-card .bc-meta').innerText(), /\d+ saker/);
+  // Open goes to that board, with the note's sections as columns of sticky notes
+  await page.click('#noteText .board-card .bc-open');
+  await page.waitForFunction(() => !$('view-board').hidden && wb.board && wb.board.title === 'Retro');
+  const b = await page.evaluate(() => Object.values(wb.board.items).map(i => i.type + ':' + (i.text || '')).sort());
+  assert.deepEqual(b, ['rect:Bra', 'rect:Bättre', 'sticky:Fler tester', 'sticky:Klart i tid', 'sticky:Snabb demo', 'text:Retro']);
+  // the board knows the note
+  assert.match(await page.innerText('#wbNotesBtn'), /Anteckningar 1/);
+  await page.click('#wbNotesBtn');
+  assert.ok((await page.locator('#pop button').allInnerTexts()).includes('📝 Retro'));
+  // and its text becomes a new note, linked back
+  await page.click('#pop button:has-text("Spara tavlans text som anteckning")');
+  await page.waitForFunction(() => !$('view-notes').hidden);
+  const md = await noteTextNow(page);
+  assert.match(md, /^# Retro\n\n\[Retro\]\(ping-board:[\w-]+\)\n\n## Bra\n\n- Snabb demo\n- Klart i tid\n\n## Bättre\n\n- Fler tester$/);
+  assert.equal(await page.evaluate(() => liveNotes().length), 2);
+  assert.match(await page.innerText('#toastMsg'), /Tavlans text är nu en anteckning/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notes and boards: link a note from the board; / Tavla lists the boards; a deleted board leaves a card that says so', async () => {
+  const { ctx, page, errors } = await open({ seed: { reminders: [], notes: [{ id: 'a', text: '# Inköp\n\n- mjölk', created: 1, modified: 2 }, { id: 'b', text: '# Resa', created: 1, modified: 1 }] } });
+  await tab(page, 'board');
+  await page.waitForFunction(() => wb.board);
+  await page.fill('#wbTitle', 'Plan [Q1]');
+  await page.evaluate(() => wbSaveNow());
+  const id = await page.evaluate(() => wb.board.id);
+  assert.match(await page.innerText('#wbNotesBtn'), /^📝 Anteckningar$/, 'no notes yet');
+  await page.click('#wbNotesBtn');
+  await page.click('#pop button:has-text("Länka i en anteckning")');
+  await page.click('#pop button:has-text("Inköp")');
+  assert.equal((await stored(page)).notes.find(n => n.id === 'a').text, `# Inköp\n\n- mjölk\n\n[Plan (Q1)](ping-board:${id})`);
+  assert.match(await page.innerText('#wbNotesBtn'), /Anteckningar 1/);
+  await page.click('#toastAct');                         // Öppna: the note
+  await page.waitForFunction(() => !$('view-notes').hidden && curNote && curNote.id === 'a');
+  await page.waitForSelector('#noteText .board-card');
+  assert.equal(await page.locator('#noteText .board-card .bc-title').innerText(), 'Plan [Q1]', 'the card shows the board\'s own name');
+  // the / menu: Tavla lists the boards on this device
+  await page.click('#noteList li[data-id="b"]');
+  await page.evaluate(() => NE.focus('end'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/tavla'); await page.keyboard.press('Enter');
+  await page.click('#pop button:has-text("Plan [Q1]")');
+  assert.equal(await noteTextNow(page), `# Resa\n\n[Plan (Q1)](ping-board:${id})`);
+  // delete the board: the card stays and says the board is gone; printing shows its name
+  await page.evaluate(i => wbDeleteBoard(i), id);
+  await tab(page, 'notes');
+  await page.waitForFunction(() => document.querySelector('#noteText .board-card.missing'));
+  assert.match(await page.innerText('#noteText .board-card'), /Tavlan finns inte på den här enheten/);
+  assert.equal(await page.locator('#noteText .board-card .bc-open').isVisible(), false);
+  assert.match(await page.evaluate(() => renderMarkdown(curNote.text)), /<p class="board-ref" data-sl="2">▦ Plan \(Q1\)<\/p>/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

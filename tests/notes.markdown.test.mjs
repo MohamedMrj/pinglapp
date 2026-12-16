@@ -134,7 +134,7 @@ test('random notes with random parts changed always read back as the same docume
   let seed = 7;
   const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
   const PIECES = ['# Head', '## Sub *x*', 'para one', 'para **two**\nsecond line', '- a\n- b', '- [ ] t\n- [x] u', '1. x\n2. y', '3) z',
-    '> quote', '---', '```js\nlet a;\n```', '| a | b |\n| --- | --- |\n| 1 | 2 |', 'text with #tag and https://x.se/a_b', '![p|200](ping-img:q)', '', '* star', 'a\\*b', '  indented'];
+    '> quote', '---', '```js\nlet a;\n```', '| a | b |\n| --- | --- |\n| 1 | 2 |', 'text with #tag and https://x.se/a_b', '![p|200](ping-img:q)', '', '* star', 'a\\*b', '  indented', '[Tavla](ping-board:b1)'];
   const swap = (n, i, c) => n.copy(n.content.replaceChild(i, c));
   for (let k = 0; k < 400; k++) {
     const parts = Array.from({ length: 2 + rnd(7) }, () => PIECES[rnd(PIECES.length)]);
@@ -150,4 +150,15 @@ test('random notes with random parts changed always read back as the same docume
     const out = serializeMarkdown(doc);
     assert.deepEqual(parseMarkdown(out).toJSON(), doc.toJSON(), JSON.stringify(md) + ' -> ' + JSON.stringify(out));
   }
+});
+
+test('a board link on its own line is a board card, and is written back the same; inside text it stays text', () => {
+  const md = 'Före\n\n[Retro (v2)](ping-board:abc-123)\n\nEfter [x](ping-board:zz) här';
+  const doc = parseMarkdown(md);
+  assert.deepEqual(doc.toJSON().content.map(b => b.type), ['paragraph', 'board_ref', 'paragraph']);
+  assert.deepEqual({ ...doc.child(1).attrs }, { id: 'abc-123', title: 'Retro (v2)' });
+  assert.equal(round(md), md);
+  const typed = schema.node('doc', null, [schema.node('board_ref', { id: 'q1', title: 'Plan [ny]' })]);
+  assert.equal(serializeMarkdown(typed), '[Plan (ny)](ping-board:q1)');
+  assert.equal(serializeMarkdown(parseMarkdown('Lista\n[B](ping-board:b1)\nmer')), 'Lista\n[B](ping-board:b1)\nmer', 'right under a paragraph too');
 });

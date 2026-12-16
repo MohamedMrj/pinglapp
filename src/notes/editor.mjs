@@ -247,6 +247,42 @@ class ImageView {
   ignoreMutation() { return true; }
 }
 
+// A link to a board, shown as a card: the board's name, how much is on it, a small picture of it, and Open.
+// opts.boardInfo(id) -> { title, meta, missing }; opts.boardThumb(id) -> Promise of an SVG string; opts.openBoard(id).
+class BoardRefView {
+  constructor(node, view, getPos, opts) {
+    this.node = node; this.view = view; this.opts = opts;
+    this.thumb = h('span', { class: 'bc-thumb', 'aria-hidden': 'true' });
+    this.kind = h('span', { class: 'bc-kind', text: '▦ ' + opts.t('boardCardKind') });
+    this.title = h('span', { class: 'bc-title' });
+    this.meta = h('span', { class: 'bc-meta' });
+    this.open = h('button', { type: 'button', class: 'btn sm bc-open', text: opts.t('boardOpen') });
+    this.dom = h('div', { class: 'board-card', contenteditable: 'false', 'data-board-ref': node.attrs.id }, this.thumb, h('span', { class: 'bc-body' }, this.kind, this.title, this.meta), this.open);
+    this.open.addEventListener('click', e => { e.preventDefault(); if (opts.openBoard) opts.openBoard(this.node.attrs.id); });
+    this.dom.addEventListener('dblclick', e => { e.preventDefault(); if (opts.openBoard) opts.openBoard(this.node.attrs.id); });
+    (view.boardCards || (view.boardCards = new Set())).add(this);
+    this.render();
+  }
+  render() {
+    const id = this.node.attrs.id, info = (this.opts.boardInfo && this.opts.boardInfo(id)) || {};
+    this.title.textContent = info.title || this.node.attrs.title || this.opts.t('wbUntitled');
+    this.meta.textContent = info.missing ? this.opts.t('boardMissing') : info.meta || '';
+    this.dom.classList.toggle('missing', !!info.missing);
+    this.open.hidden = !!info.missing;
+    this.dom.dataset.boardRef = id;
+    const want = info.missing ? '' : id + ':' + (info.modified || 0);
+    if (this.thumbKey === want) return;
+    this.thumbKey = want; this.thumb.innerHTML = '';
+    if (want && this.opts.boardThumb) Promise.resolve(this.opts.boardThumb(id)).then(svg => { if (this.thumbKey === want) this.thumb.innerHTML = svg || ''; }, () => { });
+  }
+  update(node) { if (node.type !== this.node.type) return false; this.node = node; this.render(); return true; }
+  selectNode() { this.dom.classList.add('selected'); }
+  deselectNode() { this.dom.classList.remove('selected'); }
+  stopEvent(e) { return e.target === this.open; }
+  ignoreMutation() { return true; }
+  destroy() { if (this.view.boardCards) this.view.boardCards.delete(this); }
+}
+
 // ---------------------------------------------------------------- commands
 const markActive = (state, type) => { const { from, $from, to, empty } = state.selection; return empty ? !!type.isInSet(state.storedMarks || $from.marks()) : state.doc.rangeHasMark(from, to, type); };
 const parentOf = (state, type) => { const $f = state.selection.$from; for (let d = $f.depth; d > 0; d--) if ($f.node(d).type === type) return { node: $f.node(d), pos: $f.before(d), depth: d }; return null; };
@@ -282,8 +318,13 @@ function toggleList(kind) {
 }
 function toggleQuote(state, dispatch) { return parentOf(state, N.blockquote) ? lift(state, dispatch) : wrapIn(N.blockquote)(state, dispatch); }
 function insertBlock(node, selectInside) {
-  return (state, dispatch) => {
+  return (state, dispatch, view) => {
     if (!dispatch) return true;
+    // in an empty list item (Enter at the end of a list): out of the list first, so no empty item is left behind
+    if (view) {
+      for (let i = 0; i < 6 && listOf(view.state) && !view.state.selection.$from.parent.content.size; i++) if (!liftListItem(N.list_item)(view.state, view.dispatch)) break;
+      state = view.state;
+    }
     const { $from } = state.selection;
     let tr = state.tr;
     const empty = $from.parent.isTextblock && !$from.parent.content.size && $from.depth === 1;
@@ -620,6 +661,7 @@ export function createNoteEditor(mount, opts) {
       code_block: (n, v, g) => new CodeView(n, v, g, opts),
       list_item: (n, v, g) => new ItemView(n, v, g, opts),
       image: (n, v, g) => new ImageView(n, v, g, opts),
+      board_ref: (n, v, g) => new BoardRefView(n, v, g, opts),
     },
     dispatchTransaction(tr) {
       const st = view.state.apply(tr);
@@ -710,6 +752,10 @@ export function createNoteEditor(mount, opts) {
       else if (where === 'start') view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)));
     },
     hasFocus: () => view.hasFocus(),
+    // a card for a board, where the cursor is (on an empty line, or after the current block)
+    insertBoard(id, title) { run(insertBlock(N.board_ref.create({ id, title: title || '' }))); },
+    // the names and pictures of the boards changed (the list of boards loaded, a board saved)
+    refreshBoards() { for (const c of view.boardCards || []) c.render(); },
     refreshImages() {
       view.state.doc.descendants((n, pos) => { if (n.type === N.image) { const dv = view.nodeDOM(pos); if (dv && dv.classList && dv.classList.contains('nimg-box')) { const img = dv.querySelector('img'), miss = dv.querySelector('.nimg-missing'), src = opts.imageSrc(n.attrs.src); img.hidden = !src; miss.hidden = !!src; if (src && img.getAttribute('src') !== src) img.src = src; } } });
     },

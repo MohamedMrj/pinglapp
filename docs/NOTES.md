@@ -70,3 +70,28 @@ Ctrl+Enter leaves a code block. Typing `# `, `- `, `1. `, `[ ] `, `> `, ` ``` `,
 - Per device (localStorage): the open folder (`ping.noteFolder`), closed folders (`ping.noteShut`), the sort
   (`ping.noteSort`: changed, created, title), the view (`ping.noteView`: list, cards, compact) and whether the folders
   are shown (`ping.noteTree`). Pinned notes always come first.
+
+## Notes and boards (M20)
+
+- **A link to a board** is a line of its own in the note: `[Title](ping-board:ID)`. The editor shows it as a card
+  (`board_ref` in `schema.mjs`): the board's own name as it is now, how much is on it, when it changed, a small
+  drawing of it, and Open (double-click works too). The title in the text is only a fallback. Brackets in it turn
+  round, so the link cannot break. A link inside a sentence stays text.
+- The card's drawing (`boardThumb`) is an SVG made from the board's items after `Board.validItem` has checked them
+  (numbers and `#colours` only), cached per board version.
+- A deleted board, or one that is not on this device, leaves the card in place with a note that says so. Print and
+  export show the board's name.
+- **From a note**: More → Tavla…, or `/tavla`: link a board on this device, make a new board from the note, or make
+  a new empty board. The note gets the card where the cursor is.
+- **From a board**: the 📝 Anteckningar button counts the notes that link to the board and opens them. It can also
+  link the board in another note (the card goes at the end), make a new note about the board, or save the board's
+  text as a note. A guest in someone else's board can only save the text as a note, and only when the host allows
+  export.
+- **Turning one into the other** (`src/notes/boards.mjs`, unit-tested in `tests/notes.boards.test.mjs`):
+  - Note → board: the first heading is the board's name. Each other heading makes a column, with a sticky note for
+    each paragraph, list item, table row and code block. Ticked items are green. Pictures and board links are left
+    out.
+  - Board → note: the board's name, a link back to the board, each frame (a shape with text that holds other things)
+    as a heading with what is in it, top to bottom, as a list. Frames inside frames become smaller headings. The rest
+    goes under "Övrigt", connections between named shapes under "Kopplingar", and votes are counted.
+- Board ids are the same on every device of an account, so links work wherever the board has synced.

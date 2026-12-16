@@ -130,6 +130,9 @@ export function serializeInline(nodes, table = false) {
 // ---------------------------------------------------------------- blocks
 const FENCE = /^\s*```\s*([\w+#.-]*)(?:\s+([^`]*))?$/, FENCE_END = /^\s*```\s*$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/, TABLE_SEP = /^\s*\|?\s*:?-{2,}/;
+// A link to a board on a line of its own (M20): shown as a card. Brackets in the title would end it, so they turn round.
+export const BOARD_REF_RE = /^\[([^\]\n]*)\]\(ping-board:([\w-]{1,64})\)$/;
+export const boardRefText = (id, title) => `[${String(title || '').replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim()}](ping-board:${id})`;
 const HEADING = /^(#{1,6})\s+(.*)$/, HR = /^\s*([-*_])(?:\s*\1){2,}\s*$/, QUOTE = /^>\s?(.*)$/;
 const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/, BULLET = /^\s*[-*+]\s+(.*)$/, ORDERED = /^\s*(\d{1,9})[.)]\s+(.*)$/;
 const CONT = /^(?: {2,}|\t)\s*(\S.*)$/;
@@ -192,6 +195,7 @@ export function parseMarkdown(src) {
       add(N.table.create(null, rows.map(row)), from, i);
       continue;
     }
+    if ((m = line.trim().match(BOARD_REF_RE))) { closeAll(); add(N.board_ref.create({ id: m[2], title: m[1] }), i, i + 1); i++; continue; }
     if ((m = line.match(HEADING))) { closeAll(); add(N.heading.create({ level: m[1].length }, parseInline(m[2])), i, i + 1); i++; continue; }
     if (HR.test(line)) { closeAll(); add(N.horizontal_rule.create(), i, i + 1); i++; continue; }
     if ((m = line.match(QUOTE))) { flushPara(); closeList(); (quote = quote || { from: i, lines: [] }).lines.push(m[1]); i++; continue; }
@@ -228,6 +232,7 @@ function block(node) {
   if (N === 'paragraph') return textLines(node).map(guardLine).join('\n');
   if (N === 'heading') return '#'.repeat(node.attrs.level) + ' ' + textLines(node).join(' ').trim();
   if (N === 'horizontal_rule') return '---';
+  if (N === 'board_ref') return boardRefText(node.attrs.id, node.attrs.title);
   if (N === 'blockquote') {
     const ps = []; node.forEach(p => ps.push(textLines(p).map(l => (l ? '> ' + l : '>')).join('\n')));
     return ps.join('\n>\n');
