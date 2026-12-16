@@ -4,7 +4,7 @@ State as of 2026-12-16. Read this first, then `docs/ROADMAP.md` (decisions, mile
 
 ## Where things stand
 
-- Repo: `c:\Users\nrk37877\Desktop\pinglapp\pinglapp`. This round (M17–M20) was built on `feature/notes-ux`, merged into `main` and pushed to origin (`main` only; the milestone tags are local).
+- Repo: `c:\Users\nrk37877\Desktop\pinglapp\pinglapp`. This round (M17–M20) was built on `feature/notes-ux`, merged into `main` and pushed to origin, with all tags.
 - **The owner authorised pushing this round only** ("keep working until everything is ready for production, then push to main and commit"). The general rule still holds: never push unless the owner says so for that round.
 
 | Milestone | Tag | Content |
