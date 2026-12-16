@@ -10,7 +10,7 @@ const sandbox = () => { const g = { console }; g.globalThis = g; return vm.creat
 
 test('committed packs/*.js are up to date with src/', async () => {
   const fresh = await bundle();
-  for (const [name, text] of Object.entries(fresh)) assert.equal(read(name), text, `packs/${name} is stale: run npm run build:packs`);
+  for (const [name, text] of Object.entries(fresh)) assert.equal(read(name).replace(/\r\n/g, '\n'), text, `packs/${name} is stale: run npm run build:packs`);
 });
 test('core defines the registry with the manifests and no pack code', () => {
   const g = sandbox(); vm.runInContext(read('core.js'), g);
