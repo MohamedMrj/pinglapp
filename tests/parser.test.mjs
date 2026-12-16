@@ -65,6 +65,11 @@ describe('basic English/Swedish', () => {
     eqWhen('x next monday 15:00', L(2026, 11, 30, 15));
     assert.equal(P('möte på torsdag kl 13').title, 'Möte');
   });
+  test('month-first date with "den" before the day', () => {
+    eqWhen('Möte KMD data januari den 19 2027 11:00', L(2027, 1, 19, 11));
+    eqWhen('Meeting January the 19th 2027 11:00', L(2027, 1, 19, 11));
+    assert.equal(P('Möte KMD data januari den 19 2027 11:00').title, 'Möte KMD data');
+  });
   test('dates', () => {
     eqWhen('x 25/11', L(2026, 11, 25, 9));
     eqWhen('x 20/11', L(2027, 11, 20, 9));

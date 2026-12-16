@@ -2305,7 +2305,7 @@ const QuickParser = (() => {
       if (m) { const yg = !!m[3]; date = mkDate(yg ? +m[3] : today.getFullYear(), monthIndex(m[2]), +m[1], today, yg); if (date) s = cut(s, m); }
     }
     if (!date) {
-      m = s.match(R(String.raw`\b(?:on\s+)?(${MON})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b`));
+      m = s.match(R(String.raw`\b(?:on\s+)?(${MON})\.?\s+(?:(?:the|den)\s+)?(\d{1,2})(?:st|nd|rd|th|:e|:a)?(?:,?\s+(\d{4}))?\b`));
       if (m) { const yg = !!m[3]; date = mkDate(yg ? +m[3] : today.getFullYear(), monthIndex(m[1]), +m[2], today, yg); if (date) s = cut(s, m); }
     }
     if (!date) {
