@@ -421,3 +421,33 @@ test('planning and brainstorming: buttons in the settings, a calendar that pages
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
+
+test('science, design and meetings: a device frame goes under the notes, a poll counts votes, chemistry balances', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'UI/UX & Product Design');
+  assert.deepEqual(await ptools(h), ['ux.device', 'ux.wire', 'ux.contrast']);
+  await h.evaluate(() => { wb.board.items.n0 = { id: 'n0', type: 'sticky', x: 0, y: 0, w: 160, h: 160, z: 5, text: 'Login', fill: '#fff3a3' }; wbChanged(); });
+  await h.click('[data-wb-ptool="ux.device"]'); await h.waitForSelector('[data-wb-field="device"]');
+  const dev = await h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'ux.device'));
+  assert.ok(dev.z < 5, 'below the note: ' + dev.z);
+  await h.selectOption('[data-wb-field="device"]', 'browser');
+  await h.waitForSelector('[data-wb-field="url"]');
+  const wide = await h.evaluate(id => wb.board.items[id], dev.id);
+  assert.ok(wide.w > wide.h && wide.w > dev.w, 'a browser window is wide');
+  await themeMenu(h, 'Meetings & Workshops');
+  assert.deepEqual((await ptools(h)).slice(0, 3), ['meet.agenda', 'meet.actions', 'meet.poll']);
+  await h.click('[data-wb-ptool="meet.poll"]'); await h.waitForSelector('[data-wb-fbtn="b5"]');
+  await h.click('[data-wb-fbtn="b5"]'); await h.click('[data-wb-fbtn="b5"]'); await h.click('[data-wb-fbtn="b3"]');
+  const counts = () => h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'meet.poll').data.counts);
+  assert.deepEqual(await counts(), [0, 0, 0, 1, 0, 2]);
+  await h.keyboard.press('Control+z');
+  assert.deepEqual(await counts(), [0, 0, 0, 0, 0, 2], 'each vote is one undo step');
+  await h.click('[data-wb-ptool="meet.agenda"]'); await h.waitForSelector('textarea[data-wb-field="text"]');
+  await themeMenu(h, 'Science & Engineering');
+  await h.click('[data-wb-ptool="sci.chem"]'); await h.waitForSelector('[data-wb-field="text"]');
+  await h.fill('input[data-wb-field="text"]', 'Fe + O2 -> Fe2O3'); await h.dispatchEvent('input[data-wb-field="text"]', 'change');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'sci.chem' && i.data.text === 'Fe + O2 -> Fe2O3'));
+  assert.ok(await h.evaluate(() => PingPacks.has('sci') && PingPacks.has('meet') && PingPacks.has('ux')));
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});

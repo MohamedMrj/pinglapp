@@ -34,7 +34,7 @@ test('the toolbar for a math board, from the bundles', () => {
   assert.deepEqual([...g.PingPacks.registry.toolbar({ theme: 'math' }).map(x => x.id)], ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
 });
 test('every pack bundle loads by itself next to core, registers only its own kinds and touches no other globals', () => {
-  for (const [id, n] of [['math', 8], ['code', 3], ['plan', 3], ['brain', 3]]) {
+  for (const [id, n] of [['math', 8], ['code', 3], ['plan', 3], ['brain', 3], ['sci', 3], ['ux', 3], ['meet', 3]]) {
     const g = sandbox(), before = new Set(Object.getOwnPropertyNames(g));
     vm.runInContext(read('core.js'), g); vm.runInContext(read(id + '.js'), g);
     const P = g.PingPacks; assert.ok(P.has(id), id);

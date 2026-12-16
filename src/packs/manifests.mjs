@@ -37,6 +37,30 @@ export const PACKS = [
       { id: 'priority', kind: 'brain.priority', label: L('Priority chart', 'Prioriteringsmatris') },
     ],
   },
+  {
+    id: 'sci', name: L('Science & Engineering', 'Naturvetenskap & teknik'), icon: 'sci',
+    description: L('Chemical formulas with molar mass, balanced reactions, a unit converter and a data plot with a fitted line.', 'Kemiska formler med molmassa, balanserade reaktioner, en enhetsomvandlare och ett diagram med anpassad linje.'),
+    tools: [
+      { id: 'chem', kind: 'sci.chem', label: L('Chemistry', 'Kemi') }, { id: 'convert', kind: 'sci.convert', label: L('Unit converter', 'Enhetsomvandlare') },
+      { id: 'plot', kind: 'sci.plot', label: L('Data plot', 'Mätdiagram') },
+    ],
+  },
+  {
+    id: 'ux', name: L('UI/UX & Product Design', 'UI/UX & produktdesign'), icon: 'ux',
+    description: L('Phone, tablet and browser frames, wireframe parts and a WCAG contrast checker.', 'Ramar för mobil, surfplatta och webbläsare, skissdelar och en WCAG-kontrastkontroll.'),
+    tools: [
+      { id: 'device', kind: 'ux.device', label: L('Device frame', 'Enhetsram') }, { id: 'wire', kind: 'ux.wire', label: L('Wireframe part', 'Skissdel') },
+      { id: 'contrast', kind: 'ux.contrast', label: L('Contrast checker', 'Kontrastkontroll') },
+    ],
+  },
+  {
+    id: 'meet', name: L('Meetings & Workshops', 'Möten & workshoppar'), icon: 'meet',
+    description: L('An agenda that follows the clock, decisions and action points, and a quick poll.', 'En dagordning som följer klockan, beslut och åtgärdspunkter, och en snabbomröstning.'),
+    tools: [
+      { id: 'agenda', kind: 'meet.agenda', label: L('Agenda', 'Dagordning') }, { id: 'actions', kind: 'meet.actions', label: L('Decisions & actions', 'Beslut & åtgärder') },
+      { id: 'poll', kind: 'meet.poll', label: L('Quick poll', 'Snabbomröstning') },
+    ],
+  },
 ];
 
 export const THEMES = [
@@ -49,6 +73,12 @@ export const THEMES = [
     packs: ['plan'], tools: ['plan.gantt', 'plan.checklist', 'plan.calendar'] },
   { id: 'brainstorm', name: L('Brainstorming', 'Idéarbete'), description: L('A board for collecting, sorting and choosing ideas.', 'En tavla för att samla, sortera och välja idéer.'),
     packs: ['brain'], tools: ['brain.cloud', 'brain.priority', 'brain.picker'] },
+  { id: 'science', name: L('Science & Engineering', 'Naturvetenskap & teknik'), description: L('A board for chemistry, physics, units and lab data.', 'En tavla för kemi, fysik, enheter och labbdata.'),
+    packs: ['sci', 'math'], tools: ['sci.chem', 'sci.convert', 'sci.plot', 'math.formula', 'math.graph', 'math.calc'] },
+  { id: 'design', name: L('UI/UX & Product Design', 'UI/UX & produktdesign'), description: L('A board for sketching screens and checking designs.', 'En tavla för att skissa skärmar och granska design.'),
+    packs: ['ux'], tools: ['ux.device', 'ux.wire', 'ux.contrast'] },
+  { id: 'meeting', name: L('Meetings & Workshops', 'Möten & workshoppar'), description: L('A board for running meetings and workshops.', 'En tavla för att hålla möten och workshoppar.'),
+    packs: ['meet', 'brain'], tools: ['meet.agenda', 'meet.actions', 'meet.poll', 'brain.picker', 'brain.priority'] },
 ];
 
 export function registerManifests(reg) { for (const p of PACKS) reg.registerPack(p); for (const t of THEMES) reg.registerTheme(t); return reg; }

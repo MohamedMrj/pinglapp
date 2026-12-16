@@ -100,6 +100,38 @@ These objects grow from their top-left corner (`fitAnchor: 'topleft'`). Connecto
 Kinds can have `button` fields (they store nothing; the kind's `change(it, key)` acts on them, one undo step), and draw code gets
 `ctx.texts(exceptId)` with the texts on the board.
 
+## Science & Engineering pack (`sci`, theme "Science & Engineering", which adds the formula, graph and calculator tools)
+
+- Chemistry (`sci.chem`, `src/sci/chem.mjs`): all 118 elements. Formula mode draws sub- and superscripts and gives the molar mass and
+  mass percentages (`CuSO4·5H2O`, `SO4^2-`, `Fe3+`, `(aq)`). Reaction mode balances exactly, with whole-number fractions, never
+  floating point (`Fe + O2 -> Fe2O3`; arrows `->`, `→`, `=`, `<=>`, `⇌`). It says so if the reaction cannot be balanced, or if it can be
+  balanced in more than one way.
+- Unit converter (`sci.convert`, `src/sci/units.mjs`): `5 km in mi`, `100 °F till °C`, `2 dl`. A value on its own lists the common units.
+  Decimal comma and thousands separators are accepted. "mil" is the Swedish mile (10 km), and units that are case-sensitive stay so.
+- Data plot (`sci.plot`, `src/sci/stats.mjs`): `x; y` pairs (`;`, tab or `, ` between), the first line may name the axes. It shows
+  a least-squares line as `y = kx + m` with R², and can join the points. At most 500 points.
+
+## UI/UX & Product Design pack (`ux`, theme "UI/UX & Product Design")
+
+- Device frame (`ux.device`): phone, tablet (both can be turned to landscape), browser window with an address, laptop or watch, at
+  half the real CSS-pixel size. It is placed below everything else (`under: true` on the kind), so you can sketch on top of it.
+- Wireframe part (`ux.wire`): 16 parts (button, text field, search, drop-down, checkbox, radio button, switch, slider, heading,
+  paragraph, image, avatar, card, navigation bar, tabs, list). Each new part gets its usual size and text; text you wrote yourself is
+  kept. For tabs and lists, separate the items with `;`.
+- Contrast checker (`ux.contrast`, `src/ux/color.mjs`): the WCAG 2.x ratio, which is never rounded up into a pass, with AA, AAA, large
+  text and 3:1 for UI parts. The sample always uses the real colours, even in dark mode. A failing pair suggests black or white text.
+
+## Meetings & Workshops pack (`meet`, theme "Meetings & Workshops", which adds the picker and priority chart)
+
+- Agenda (`meet.agenda`, `src/meet/agenda.mjs`): a start time and one item per line: `10 Title`, `0:30 Title`, `1,5 h Title`,
+  `Title: 10`, with the owner as `(Anna)` or `— Bo`, and `Paus`/`Fika`/`Lunch` for breaks. Each item gets a clock time. When "follow the
+  clock" is on, the current item is highlighted with the minutes left, and past items are greyed out.
+- Decisions & actions (`meet.actions`): `Decision:`/`Beslut:` lines, actions written as `Owner: task, date`, and `[x]` when done. It
+  counts the open actions. Late actions are red with ⚠, and actions due today are orange.
+- Quick poll (`meet.poll`): fist of five, yes/no/unsure, or a 1–5 scale. There is one button per answer, plus "Undo vote" for the
+  last vote and "Clear". Results can be hidden while people vote. The counts are stored on the board. If two people click in the
+  same instant, the last save wins and one vote can be lost; this is fine for a show of hands, but it is not a secret ballot.
+
 ## Customising tools and workspaces
 
 Right-click a pack tool to pin it to the top or hide it; Theme ▸ "Customise tools…" opens the full list (tick to show, 📌 to pin) and the
@@ -111,4 +143,4 @@ cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Regi
 ## Not done yet (see ROADMAP.md)
 
 Constructions with points you drag (interactive geometry), equation solving, exercises with
-hidden answers, the other nine packs, roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
+hidden answers, the Business, Creative and Learning packs, roles and capabilities with server-side enforcement, handwriting recognition, optional AI.

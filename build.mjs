@@ -18,8 +18,8 @@ const SITE = 'https://pinglapp.com/';
 // Everything the hosted app serves (see .nojekyll / CNAME: GitHub Pages publishes the repository root).
 const DEPLOY = ['index.html', 'sw.js', 'manifest.webmanifest', 'privacy.html', 'terms.html', 'Ping.ico', 'CNAME', '.nojekyll',
   'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
-  'packs/core.js', 'packs/math.js', 'packs/code.js', 'packs/plan.js', 'packs/brain.js'];
-const PACK_FILES = ['math', 'code', 'plan', 'brain'];   // lazy packs; the portable file embeds them as text, the hosted app loads packs/<id>.js
+  'packs/core.js', 'packs/math.js', 'packs/code.js', 'packs/plan.js', 'packs/brain.js', 'packs/sci.js', 'packs/ux.js', 'packs/meet.js'];
+const PACK_FILES = ['math', 'code', 'plan', 'brain', 'sci', 'ux', 'meet'];   // lazy packs; the portable file embeds them as text, the hosted app loads packs/<id>.js
 
 const SCRIPT = /<script(?![^>]*\bsrc\s*=)([^>]*)>([\s\S]*?)<\/script>/gi;
 const STYLE = /<style([^>]*)>([\s\S]*?)<\/style>/gi;
