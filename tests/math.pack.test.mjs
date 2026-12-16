@@ -17,7 +17,7 @@ const make = (k, data) => { const it = reg.create(k, 0, 0, 'i1'); Object.assign(
 
 describe('registration', () => {
   test('all kinds and the pack register, every pack tool points at a kind', () => {
-    assert.equal(reg.kinds().length, 11);
+    assert.equal(reg.kinds().length, 12);
     for (const t of reg.pack('math').tools) assert.ok(reg.kind(t.kind), t.kind);
   });
   test('defaults are valid objects', () => { for (const k of KINDS) assert.ok(reg.validObj(reg.create(k.id, 0, 0, 'x')), k.id); });

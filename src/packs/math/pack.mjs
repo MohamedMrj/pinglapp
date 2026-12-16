@@ -9,6 +9,7 @@ import * as geo from '../../math/geometry.mjs';
 import { solve as solveEq, SolveError } from '../../math/solve.mjs';
 import { solveSystem } from '../../math/system.mjs';
 import * as con from '../../math/construct.mjs';
+import * as stats from '../../math/stats.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -676,7 +677,145 @@ const construct = {
   },
 };
 
-export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind, construct];
+// ---------------------------------------------------------------- statistics (measures and a chart from a list of numbers)
+const ST = {
+  en: { title: 'Statistics', n: 'Number of values', sum: 'Sum', mean: 'Mean', meanG: 'Mean (class midpoints)', median: 'Median', medianG: 'Median (interpolated)',
+    mode: 'Mode', modeG: 'Modal class', none: 'none', min: 'Smallest value', max: 'Largest value', range: 'Range', q1: 'Lower quartile', q3: 'Upper quartile',
+    iqr: 'Interquartile range', sdS: 'Standard deviation (sample)', sdP: 'Standard deviation (population)', count: 'Frequency', noBox: 'A box plot needs the single values',
+    errors: { empty: 'Write some numbers, e.g. 3 5 5 7', value: '“{a}” is not a number', count: 'a frequency must be a whole number: {a}',
+      mixed: 'use either numbers or “value: frequency” lines, not both', class: 'a class goes from low to high: {a}', overlap: 'the classes overlap after {a}', many: 'at most {a} values' } },
+  sv: { title: 'Statistik', n: 'Antal värden', sum: 'Summa', mean: 'Medelvärde', meanG: 'Medelvärde (klassmitt)', median: 'Median', medianG: 'Median (interpolerad)',
+    mode: 'Typvärde', modeG: 'Typintervall', none: 'inget', min: 'Minsta värde', max: 'Största värde', range: 'Variationsbredd', q1: 'Nedre kvartil', q3: 'Övre kvartil',
+    iqr: 'Kvartilavstånd', sdS: 'Standardavvikelse (stickprov)', sdP: 'Standardavvikelse (population)', count: 'Frekvens', noBox: 'Lådagram kräver enskilda värden',
+    errors: { empty: 'Skriv några tal, t.ex. 3 5 5 7', value: '”{a}” är inte ett tal', count: 'en frekvens måste vara ett heltal: {a}',
+      mixed: 'skriv antingen tal eller rader med ”värde: frekvens”, inte båda', class: 'en klass går från lägre till högre: {a}', overlap: 'klasserna överlappar efter {a}', many: 'högst {a} värden' } },
+};
+const CHARTS = ['auto', 'box', 'hist', 'bar', 'dot', 'none'];
+const CHART_LABELS = { en: { auto: 'Automatic', box: 'Box plot', hist: 'Histogram', bar: 'Bar chart', dot: 'Dot plot', none: 'None' },
+  sv: { auto: 'Automatiskt', box: 'Lådagram', hist: 'Histogram', bar: 'Stapeldiagram', dot: 'Prickdiagram', none: 'Inget' } };
+const statCache = new Map();
+function statsOf(src, quart) {
+  const key = quart + '|' + src;
+  if (statCache.has(key)) return statCache.get(key);
+  let r;
+  try { const data = stats.parseData(src); r = { data, m: stats.describe(data, { method: quart }) }; } catch (e) { if (!(e instanceof stats.StatsError)) throw e; r = { error: e }; }
+  if (statCache.size > 100) statCache.clear();
+  statCache.set(key, r); return r;
+}
+// A value rounded for showing, "≈" in front when rounding changed it.
+function statNum(v, dp, loc) {
+  if (!fin(v)) return '–';
+  const k = 10 ** dp, r = Math.round(v * k) / k, exact = Math.abs(r - v) <= 1e-9 * Math.max(1, Math.abs(v));
+  let s = String(r); if (s === '-0') s = '0';
+  if (/e/.test(s)) s = fmt(r, { locale: loc });
+  if (loc === 'sv') s = s.replace('.', ',');
+  return (exact ? '' : '≈ ') + s.replace(/^-/, '−');
+}
+// Which chart "automatic" means: classes as a histogram, a few different values as bars, many as a histogram.
+function chartFor(data, chart) {
+  if (chart !== 'auto') return data.kind === 'grouped' && chart !== 'none' ? 'hist' : chart;      // classes have no single values to plot
+  if (data.kind === 'grouped') return 'hist';
+  return new Set(data.values).size <= 15 ? 'bar' : 'hist';
+}
+
+const statsKind = {
+  id: 'math.stats', pack: 'math', version: 1, label: L('Statistics', 'Statistik'),
+  defaults: () => ({ w: 600, h: 360, data: { src: '4 7 7 8 9 10 12 12 12 15', title: '', chart: 'auto', sd: 'sample', quart: 'school', decimals: 2, bins: 0 } }),
+  fields: [
+    { row: 0, key: 'src', type: 'textarea', rows: 4, maxLength: stats.MAX_SRC, label: L('Numbers (3 5 5 7), a table (value: frequency) or classes (0–10: 4)', 'Tal (3 5 5 7), en tabell (värde: frekvens) eller klasser (0–10: 4)') },
+    { row: 1, key: 'title', type: 'text', maxLength: 80, label: L('Title', 'Rubrik') },
+    { row: 1, key: 'chart', type: 'select', options: CHARTS, labels: CHART_LABELS, label: L('Chart', 'Diagram') },
+    { row: 1, key: 'bins', type: 'number', int: true, min: 0, max: 50, when: { chart: ['hist'] }, label: L('Classes (0 = automatic)', 'Klasser (0 = automatiskt)') },
+    { row: 2, key: 'sd', type: 'select', options: ['sample', 'population'], labels: { en: { sample: 'Sample (n − 1)', population: 'Population (n)' }, sv: { sample: 'Stickprov (n − 1)', population: 'Population (n)' } }, label: L('Standard deviation', 'Standardavvikelse') },
+    { row: 2, key: 'quart', type: 'select', options: ['school', 'inclusive'], labels: { en: { school: 'Halves without the median', inclusive: 'Halves with the median' }, sv: { school: 'Halvor utan medianen', inclusive: 'Halvor med medianen' } }, label: L('Quartiles', 'Kvartiler') },
+    { row: 2, key: 'decimals', type: 'number', int: true, min: 0, max: 6, label: L('Decimals', 'Decimaler') },
+  ],
+  validate: d => (d.src == null || str(d.src, stats.MAX_SRC)) && (d.title == null || str(d.title, 80)) && (d.chart == null || CHARTS.includes(d.chart)) &&
+    (d.sd == null || ['sample', 'population'].includes(d.sd)) && (d.quart == null || ['school', 'inclusive'].includes(d.quart)) &&
+    (d.decimals == null || (Number.isInteger(d.decimals) && d.decimals >= 0 && d.decimals <= 6)) && (d.bins == null || (Number.isInteger(d.bins) && d.bins >= 0 && d.bins <= 50)),
+  draw(c, it, ctx) {
+    card(c, it, ctx);
+    const d = it.data, loc = ctx.locale === 'sv' ? 'sv' : 'en', T = ST[loc], dp = d.decimals ?? 2, ink = ctx.col('#1e1e1e'), mid = ctx.col('#868e96'), blue = ctx.col('#1971c2');
+    const x0 = it.x + 16, y0 = it.y + 16;
+    text(c, (d.title || '').trim() || T.title, x0, y0 + 14, 16, ink, ctx, 'left', 'alphabetic', '600');
+    const r = statsOf(d.src || '', d.quart === 'inclusive' ? 'inclusive' : 'school');
+    if (r.error) { text(c, (T.errors[r.error.code] || r.error.code).replace('{a}', r.error.arg ?? ''), x0, y0 + 42, 13, ctx.col('#e03131'), ctx); return; }
+    const m = r.m, data = r.data, n = v => statNum(v, dp, loc), list = xs => xs.map(n).join('; ');
+    const rows = [[T.n, String(m.n)], [m.grouped ? T.meanG : T.mean, n(m.mean)], [m.grouped ? T.medianG : T.median, n(m.median)]];
+    if (m.grouped) rows.push([T.modeG, m.modalClasses.length ? m.modalClasses.slice(0, 3).map(k => `${n(k.lo)}–${n(k.hi)}`).join('; ') : T.none]);
+    else rows.push([T.mode, m.modes.length ? list(m.modes.slice(0, 4)) + (m.modes.length > 4 ? ' …' : '') : T.none]);
+    rows.push([T.min, n(m.min)], [T.max, n(m.max)], [T.range, n(m.range)]);
+    if (!m.grouped) rows.push([T.q1, n(m.q1)], [T.q3, n(m.q3)], [T.iqr, n(m.iqr)]);
+    rows.push([d.sd === 'population' ? T.sdP : T.sdS, n(d.sd === 'population' ? m.sdPop : m.sdSample)]);
+    // the measures as a two-column table, the chart beside it (or below on a narrow card)
+    const chart = chartFor(data, d.chart || 'auto'), side = chart !== 'none' && it.w >= 460;
+    c.font = `13px ${ctx.font}`;
+    const lw = Math.max(...rows.map(([a]) => c.measureText(a).width)), vw = Math.max(...rows.map(([, b]) => c.measureText(b).width));
+    let y = y0 + 40;
+    for (const [a, b] of rows) { text(c, a, x0, y, 13, mid, ctx); text(c, b, x0 + lw + 14, y, 13, ink, ctx, 'left', 'alphabetic', '600'); y += 20; }
+    if (chart === 'none') return;
+    const box = side ? { x: x0 + lw + vw + 40, y: y0 + 28, w: it.x + it.w - 16 - (x0 + lw + vw + 40), h: it.y + it.h - 16 - (y0 + 28) }
+      : { x: x0, y: y + 6, w: it.w - 32, h: it.y + it.h - 16 - (y + 6) };
+    if (box.w < 80 || box.h < 60) return;
+    statsChart(c, box, chart, data, m, d, ctx, loc, T);
+  },
+};
+
+function statsChart(c, box, chart, data, m, d, ctx, loc, T) {
+  const ink = ctx.col('#1e1e1e'), mid = ctx.col('#868e96'), faint = ctx.col('#dee2e6'), blue = ctx.col('#1971c2'), lab = v => tickLabel(v, loc);
+  const axisY = box.y + box.h - 18;
+  const xAxis = (lo, hi, X, at) => {
+    c.strokeStyle = ink; c.lineWidth = 1.2; c.beginPath(); c.moveTo(box.x, axisY); c.lineTo(box.x + box.w, axisY); c.stroke();
+    for (const v of at || ticks(lo, hi, niceStep(hi - lo, box.w / 60))) { c.beginPath(); c.moveTo(X(v), axisY); c.lineTo(X(v), axisY + 4); c.stroke(); text(c, lab(v), X(v), axisY + 15, 11, mid, ctx, 'center'); }
+  };
+  const yAxis = (top, Y) => {
+    const st = Math.max(1, niceStep(top, Math.max(2, (axisY - box.y) / 30)));
+    for (const v of ticks(0, top, st)) { if (!Number.isInteger(v)) continue; c.strokeStyle = faint; c.lineWidth = 1; c.beginPath(); c.moveTo(box.x + 26, Y(v)); c.lineTo(box.x + box.w, Y(v)); c.stroke(); text(c, String(v), box.x + 20, Y(v), 11, mid, ctx, 'right', 'middle'); }
+  };
+  if (chart === 'box') {
+    const pad = (m.max - m.min) * 0.06 || 1, lo = m.min - pad, hi = m.max + pad, X = v => box.x + (v - lo) / (hi - lo) * box.w;
+    xAxis(lo, hi, X);
+    const cy = box.y + (axisY - box.y) / 2, bh = Math.min(46, (axisY - box.y) * 0.5);
+    c.strokeStyle = blue; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(X(m.min), cy); c.lineTo(X(m.q1), cy); c.moveTo(X(m.q3), cy); c.lineTo(X(m.max), cy);
+    c.moveTo(X(m.min), cy - bh / 4); c.lineTo(X(m.min), cy + bh / 4); c.moveTo(X(m.max), cy - bh / 4); c.lineTo(X(m.max), cy + bh / 4); c.stroke();
+    c.fillStyle = blue; c.globalAlpha = 0.12; c.fillRect(X(m.q1), cy - bh / 2, X(m.q3) - X(m.q1), bh); c.globalAlpha = 1;
+    c.strokeRect(X(m.q1), cy - bh / 2, X(m.q3) - X(m.q1), bh);
+    c.lineWidth = 3; c.beginPath(); c.moveTo(X(m.median), cy - bh / 2); c.lineTo(X(m.median), cy + bh / 2); c.stroke();
+    c.fillStyle = ctx.col('#e8590c'); c.beginPath(); c.moveTo(X(m.mean), cy - 5); c.lineTo(X(m.mean) + 5, cy); c.lineTo(X(m.mean), cy + 5); c.lineTo(X(m.mean) - 5, cy); c.closePath(); c.fill();
+    return;
+  }
+  if (chart === 'hist') {
+    const cls = data.kind === 'grouped' ? data.classes : stats.histogram(data.values, d.bins || 0);
+    const lo = cls[0].lo, hi = cls.at(-1).hi, X = v => box.x + 26 + (v - lo) / (hi - lo) * (box.w - 26);
+    const top = Math.max(...cls.map(k => k.n)), Y = v => axisY - v / top * (axisY - box.y - 6);
+    yAxis(top, Y);
+    for (const k of cls) { c.fillStyle = blue; c.globalAlpha = 0.25; c.fillRect(X(k.lo), Y(k.n), X(k.hi) - X(k.lo), axisY - Y(k.n)); c.globalAlpha = 1; c.strokeStyle = blue; c.lineWidth = 1.5; c.strokeRect(X(k.lo), Y(k.n), X(k.hi) - X(k.lo), axisY - Y(k.n)); }
+    const bounds = [lo, ...cls.map(k => k.hi)];
+    xAxis(lo, hi, X, bounds.length <= 13 ? bounds : null);
+    return;
+  }
+  // bars or dots: one per different value
+  const counts = []; for (const v of data.values) { const last = counts.at(-1); if (last && last.v === v) last.n++; else counts.push({ v, n: 1 }); }
+  const top = Math.max(...counts.map(k => k.n));
+  if (chart === 'dot' && top <= 40 && counts.length <= 40) {
+    const lo = counts[0].v, hi = counts.at(-1).v, pad = (hi - lo) * 0.06 || 1, X = v => box.x + (v - lo + pad) / (hi - lo + 2 * pad) * box.w;
+    xAxis(lo - pad, hi + pad, X, counts.length <= 15 ? counts.map(k => k.v) : null);
+    const rr = Math.max(2, Math.min(7, (axisY - box.y - 8) / top / 2.2));
+    c.fillStyle = blue; for (const k of counts) for (let i = 0; i < k.n; i++) { c.beginPath(); c.arc(X(k.v), axisY - 4 - rr - i * rr * 2.2, rr, 0, Math.PI * 2); c.fill(); }
+    return;
+  }
+  const shown = counts.slice(0, 40), slot = (box.w - 26) / shown.length, Y = v => axisY - v / top * (axisY - box.y - 16);
+  yAxis(top, Y);
+  c.strokeStyle = ink; c.lineWidth = 1.2; c.beginPath(); c.moveTo(box.x + 26, axisY); c.lineTo(box.x + box.w, axisY); c.stroke();
+  shown.forEach((k, i) => {
+    const x = box.x + 26 + i * slot + slot * 0.15, w = slot * 0.7;
+    c.fillStyle = blue; c.fillRect(x, Y(k.n), w, axisY - Y(k.n));
+    if (shown.length <= 20) text(c, lab(k.v), x + w / 2, axisY + 15, 11, mid, ctx, 'center');
+  });
+}
+
+export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind, systemKind, construct, statsKind];
 export function register(reg) {
   for (const k of KINDS) reg.registerKind(k);
   reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });

@@ -14,6 +14,7 @@ export const PACKS = [
       { id: 'solve', kind: 'math.solve', label: L('Solve an equation', 'Lös en ekvation') },
       { id: 'system', kind: 'math.system', label: L('System of equations', 'Ekvationssystem') },
       { id: 'construct', kind: 'math.construct', label: L('Geometry construction', 'Geometrisk konstruktion') },
+      { id: 'stats', kind: 'math.stats', label: L('Statistics', 'Statistik') },
     ],
   },
   {
@@ -93,7 +94,7 @@ export const PACKS = [
 export const THEMES = [
   { id: 'general', name: L('General', 'Allmän'), description: L('The classic whiteboard.', 'Den vanliga tavlan.'), packs: [], tools: [] },
   { id: 'math', name: L('Mathematics & Teaching', 'Matematik & undervisning'), description: L('A board for teaching and doing maths.', 'En tavla för att undervisa i och räkna matematik.'),
-    packs: ['math'], tools: ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.construct', 'math.ruler', 'math.protractor'] },
+    packs: ['math'], tools: ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.construct', 'math.stats', 'math.ruler', 'math.protractor'] },
   { id: 'software', name: L('Software & Systems', 'Mjukvara & system'), description: L('A board for designing and discussing software.', 'En tavla för att designa och diskutera mjukvara.'),
     packs: ['code'], tools: ['code.block', 'code.sequence', 'code.class'] },
   { id: 'planning', name: L('Project planning', 'Projektplanering'), description: L('A board for plans, schedules and follow-up.', 'En tavla för planer, tidplaner och uppföljning.'),

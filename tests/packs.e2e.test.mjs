@@ -90,7 +90,7 @@ test('a plain board has no pack tools and has not loaded any pack; the math them
   assert.equal(await h.evaluate(() => PingPacks.has('math')), false);
   assert.equal(await h.evaluate(() => wb.board.theme), 'general');
   await themeMenu(h, 'Mathematics');
-  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.construct', 'math.ruler', 'math.protractor']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.construct', 'math.stats', 'math.ruler', 'math.protractor']);
   await h.waitForFunction(() => PingPacks.has('math'));
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   assert.deepEqual(s.errors, []);
@@ -109,7 +109,7 @@ test('the theme is saved with the board and survives a reload; switching back ke
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]');
   await h.waitForFunction(() => wb.board && wb.board.theme === 'math' && Object.keys(wb.board.items).length);
-  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.construct', 'math.ruler', 'math.protractor']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.solve', 'math.system', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.construct', 'math.stats', 'math.ruler', 'math.protractor']);
   await h.waitForFunction(() => PingPacks.has('math'));              // loaded because the board holds a math object
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
@@ -124,7 +124,7 @@ test('a pack can also be switched on by itself, on a general board', async () =>
   const pack = h.locator('#pop button', { hasText: '☐ Mathematics' });
   await pack.click();
   assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', ['math']]);
-  assert.equal((await ptools(h)).length, 11);
+  assert.equal((await ptools(h)).length, 12);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
@@ -348,7 +348,7 @@ test('tools can be pinned and hidden, and a workspace saved and used on another 
   await h.click('[data-wb-tp="apply"][data-name="Geometry lesson"]');
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   const after = await ptools(h);
-  assert.equal(after[0], 'math.protractor'); assert.ok(!after.includes('math.calc')); assert.equal(after.length, 10);
+  assert.equal(after[0], 'math.protractor'); assert.ok(!after.includes('math.calc')); assert.equal(after.length, 11);
   // it is remembered after a reload (once saved); deleting the workspace keeps the board as it is
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]'); await h.waitForFunction(() => wb.board && wb.board.theme === 'math');
@@ -531,6 +531,21 @@ test('a geometry construction: drag a free point and what is built on it follows
   assert.equal(await h.inputValue('textarea[data-wb-field="src"]'), moved.data.src);
   await h.keyboard.press('Control+z');
   await h.waitForFunction(() => /^B = \(4, 0\)$/m.test(Object.values(wb.board.items).find(i => i.kind === 'math.construct').data.src));
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('statistics: numbers typed in, measures and the chosen chart drawn, saved with the board', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.stats"]'); await h.waitForSelector('textarea[data-wb-field="src"]');
+  assert.ok(!(await h.isVisible('[data-wb-field="bins"]')), 'the class count shows only for a histogram');
+  await h.fill('textarea[data-wb-field="src"]', '2,5 3 3 4\n5; 6'); await h.dispatchEvent('textarea[data-wb-field="src"]', 'change');
+  await h.selectOption('select[data-wb-field="chart"]', 'hist');
+  await h.waitForSelector('[data-wb-field="bins"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'math.stats' && i.data.chart === 'hist' && i.data.src.startsWith('2,5')));
+  const ok = await h.evaluate(() => { const it = Object.values(wb.board.items).find(i => i.kind === 'math.stats'); return wbPacks().validObj(it) && wbPacks().drawable(it); });
+  assert.ok(ok);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

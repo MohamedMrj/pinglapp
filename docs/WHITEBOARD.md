@@ -206,6 +206,20 @@ cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Regi
 - Lengths of segments and polygon sides, areas, and angles (always the angle up to 180°, with a square for right angles) are shown with the user's decimal sign. Both axes use one scale, so circles stay round.
 - Mistakes are listed under the figure by line ("Rad 2: okänt namn Z"). Objects that don't exist right now are named, e.g. the intersection of circles that don't meet, and they come back when you drag back.
 
+## Math pack, phase 2: statistics (`math.stats`, `src/math/stats.mjs`)
+
+- The data is written as text, in one of three forms:
+  - numbers (`3 5 5 7`, separated by spaces, new lines, `;` or `, `, where `1,5` is a decimal comma);
+  - a frequency table, one `value: frequency` per line (`|` or a single tab also work);
+  - grouped classes such as `0–10: 4`.
+- Measures: number of values, mean, median, mode (several, or "inget"), smallest and largest value, range, lower and upper quartile, interquartile range, and standard deviation.
+  - Standard deviation is for a sample (n − 1) or a population (n).
+  - Quartiles default to the Swedish school method (the halves without the median). The halves with the median can be chosen instead.
+  - Sums are exact for decimals, so 0,1 + 0,2 gives 0,3. Values are rounded to the chosen decimals, with "≈" when rounding changed them.
+- Grouped data gives the mean from the class midpoints, an interpolated median and the modal class, each labelled as such.
+- Charts: box plot (the mean marked), histogram (automatic classes or a set number), bar chart, dot plot, or none.
+  - "Automatic" picks bars for up to 15 different values and a histogram otherwise. Classes always get a histogram.
+
 ## Not done yet (see ROADMAP.md)
 
 Roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
