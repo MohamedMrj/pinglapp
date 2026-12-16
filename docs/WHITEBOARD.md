@@ -53,8 +53,19 @@ Greek and ~150 symbols; errors are shown in place and the text is never lost. Th
 inserting at the caret) and, for calculators, a 123 keypad. Both come from `src/math/symbols.mjs`, available to other packs as
 `registry.helper('math.symbols')`.
 
+Geometry (`src/math/geometry.mjs`, pure functions): the geometry figure (`math.shape`) draws a triangle from three sides, a right triangle
+from its legs, a rectangle, a circle or a regular polygon to scale, labels its sides and lists perimeter, area, angles, hypotenuse/diagonal,
+with the triangle's type (right/acute/obtuse, equilateral/isosceles/scalene) and the user's unit. Impossible sides are said so. The ruler
+(`math.ruler`; cm, mm or inches, lying or upright) and the protractor (`math.protractor`) are real size at 100 % zoom and can be laid over
+other objects.
+
+Field options a kind can use: `row` (fields on the same row), `slider`, `int`, `labels` (select option names per language), `symbols`/`keypad`
+(the Σ and 123 pickers), `when: { key: [values] }` (show the field only while the object's data matches; several fields may share a key with
+different labels, e.g. "r (radius)" for circles), and on the kind `fit(it, measure)` with `fitKeys` (resize the object to its content when
+one of those fields changes).
+
 ## Not done yet (see ROADMAP.md)
 
-Geometry instruments, equation solving, exercises with
+Constructions with points you drag (interactive geometry), equation solving, exercises with
 hidden answers, the other nine packs, roles and capabilities with server-side enforcement, toolbar pinning and presets UI
 (the registry already supports pinned tools and presets), handwriting recognition, optional AI.

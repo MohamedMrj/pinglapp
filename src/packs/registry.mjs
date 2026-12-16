@@ -136,6 +136,13 @@ export function createRegistry() {
 
   // ---------------------------------------------------------------- editing an object's fields (the contextual toolbar)
   reg.fieldsOf = it => { const k = it && kinds.get(it.kind); return k && !(it.v > k.version) ? k.fields : []; };
+  // The fields to show for this object now: a field with `when: { key: [values] }` shows only while the object's data matches
+  // (e.g. the side c only for triangles). Fields may share a key with different labels for different cases.
+  reg.visibleFields = it => {
+    const fields = reg.fieldsOf(it); if (!fields.some(f => f.when)) return fields;
+    const def = (kinds.get(it.kind).defaults().data) || {}, val = k => (it.data && it.data[k] != null ? it.data[k] : def[k]);
+    return fields.filter(f => !f.when || Object.entries(f.when).every(([k, vals]) => vals.includes(val(k))));
+  };
   // Returns a changed copy, or null when the value isn't allowed. Numbers are clamped, text is cut, selects are checked.
   reg.setField = (it, key, value) => {
     const f = reg.fieldsOf(it).find(x => x.key === key);

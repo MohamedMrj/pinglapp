@@ -90,7 +90,7 @@ test('a plain board has no pack tools and has not loaded any pack; the math them
   assert.equal(await h.evaluate(() => PingPacks.has('math')), false);
   assert.equal(await h.evaluate(() => wb.board.theme), 'general');
   await themeMenu(h, 'Mathematics');
-  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
   await h.waitForFunction(() => PingPacks.has('math'));
   assert.equal(await h.evaluate(() => wb.board.theme), 'math');
   assert.deepEqual(s.errors, []);
@@ -109,7 +109,7 @@ test('the theme is saved with the board and survives a reload; switching back ke
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]');
   await h.waitForFunction(() => wb.board && wb.board.theme === 'math' && Object.keys(wb.board.items).length);
-  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction']);
+  assert.deepEqual(await ptools(h), ['math.formula', 'math.graph', 'math.calc', 'math.numberline', 'math.fraction', 'math.shape', 'math.ruler', 'math.protractor']);
   await h.waitForFunction(() => PingPacks.has('math'));              // loaded because the board holds a math object
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
@@ -124,7 +124,7 @@ test('a pack can also be switched on by itself, on a general board', async () =>
   const pack = h.locator('#pop button', { hasText: '☐' });
   await pack.click();
   assert.deepEqual(await h.evaluate(() => [wb.board.theme, wb.board.packs]), ['general', ['math']]);
-  assert.equal((await ptools(h)).length, 5);
+  assert.equal((await ptools(h)).length, 8);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });
@@ -159,15 +159,39 @@ test('the graph tool: places an object that really draws, its settings change it
 test('every Math object can be placed, drawn and saved; broken settings never break the board', async () => {
   const s = await session(), h = s.host;
   await themeMenu(h, 'Mathematics');
-  for (const tool of ['math.graph', 'math.numberline', 'math.fraction', 'math.calc']) {
+  for (const tool of ['math.graph', 'math.numberline', 'math.fraction', 'math.calc', 'math.shape', 'math.ruler', 'math.protractor']) {
     await h.click(`[data-wb-ptool="${tool}"]`);
     await h.waitForFunction(k => Object.values(wb.board.items).some(i => i.kind === k), tool);
   }
-  await h.evaluate(() => { for (const it of Object.values(wb.board.items)) { it.data = Object.assign({}, it.data, { f1: '((', expr: '1+', n: 5, d: 8, points: 'x; ;' }); } wbDraw(); });
+  await h.evaluate(() => { for (const it of Object.values(wb.board.items)) { it.data = Object.assign({}, it.data, { f1: '((', expr: '1+', n: 5, d: 8, points: 'x; ;', a: 1, b: 2, c: 3, len: 0 }); } wbDraw(); });
   await h.waitForTimeout(200);
   await h.waitForFunction(() => !wb.saveTimer); await h.waitForTimeout(150);
   await h.reload(); await h.click('.tabs [data-tab="board"]');
-  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length === 4);
+  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length === 7);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('geometry: a figure measures itself; the ruler grows with its length and turns upright', async () => {
+  const s = await session(), h = s.host;
+  await themeMenu(h, 'Mathematics');
+  await h.click('[data-wb-ptool="math.shape"]');
+  await h.waitForSelector('[data-wb-field="shape"]');
+  await h.selectOption('[data-wb-field="shape"]', 'rect');
+  await h.fill('[data-wb-field="a"]', '2,5'); await h.dispatchEvent('[data-wb-field="a"]', 'change');
+  const d = await h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'math.shape').data);
+  assert.equal(d.shape, 'rect'); assert.equal(d.a, 2.5);
+  await h.click('[data-wb-ptool="math.ruler"]');
+  await h.waitForSelector('[data-wb-field="len"]');
+  const size = () => h.evaluate(() => { const r = Object.values(wb.board.items).find(i => i.kind === 'math.ruler'); return [r.w, r.h]; });
+  const [w0] = await size();
+  await h.fill('[data-wb-field="len"]', '30'); await h.dispatchEvent('[data-wb-field="len"]', 'change');
+  const [w1, h1] = await size();
+  assert.equal(w1, Math.round(30 * 96 / 2.54 + 28)); assert.ok(w1 > w0); assert.equal(h1, 56);
+  await h.check('[data-wb-field="vertical"]');
+  assert.deepEqual(await size(), [56, w1]);
+  await h.keyboard.press('Control+z');
+  assert.deepEqual(await size(), [w1, 56]);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

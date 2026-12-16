@@ -17,7 +17,7 @@ const make = (k, data) => { const it = reg.create(k, 0, 0, 'i1'); Object.assign(
 
 describe('registration', () => {
   test('all kinds and the pack register, every pack tool points at a kind', () => {
-    assert.equal(reg.kinds().length, 5);
+    assert.equal(reg.kinds().length, 8);
     for (const t of reg.pack('math').tools) assert.ok(reg.kind(t.kind), t.kind);
   });
   test('defaults are valid objects', () => { for (const k of KINDS) assert.ok(reg.validObj(reg.create(k.id, 0, 0, 'x')), k.id); });
@@ -25,7 +25,9 @@ describe('registration', () => {
 });
 describe('drawing never throws, whatever the data says', () => {
   const junk = [{}, { f1: '' }, { f1: '((' }, { f1: '1/0' }, { f1: 'tan(x)', f2: 'x^2', f3: 'sqrt(x)', roots: true }, { f1: 'x', angle: 'deg' }, { xmin: 5, xmax: 5 }, { xmin: 10, xmax: -10 }, { ymin: NaN, ymax: Infinity },
-    { n: 500, d: 0 }, { n: -3, d: 5, style: 'circle' }, { n: 9, d: 4 }, { min: 5, max: 5, step: 0 }, { min: -1e9, max: 1e9, step: 1e-6 }, { points: '1; abc; 1/0; ((' }, { expr: '' }, { expr: '1/0' }, { expr: 'x' }, { expr: '1+'.repeat(500) }];
+    { n: 500, d: 0 }, { n: -3, d: 5, style: 'circle' }, { n: 9, d: 4 }, { min: 5, max: 5, step: 0 }, { min: -1e9, max: 1e9, step: 1e-6 }, { points: '1; abc; 1/0; ((' }, { expr: '' }, { expr: '1/0' }, { expr: 'x' }, { expr: '1+'.repeat(500) },
+    { shape: 'triangle', a: 1, b: 1, c: 5 }, { shape: 'right', a: 3, b: 4 }, { shape: 'rect', a: 1e6, b: 1e-6 }, { shape: 'circle', a: -1 }, { shape: 'polygon', n: 2 }, { shape: 'polygon', n: 30, a: 2, unit: '' },
+    { shape: 'nope' }, { unit: 'mm', len: 100 }, { unit: 'in', len: 1, vertical: true }, { len: 0 }, { flip: true }];
   for (const k of KINDS) test(k.id, () => {
     for (const data of junk) for (const [w, h] of [[480, 360], [20, 20], [1, 1], [3000, 40]]) {
       const it = Object.assign(reg.create(k.id, 0, 0, 'z'), { w, h }); Object.assign(it.data, data);
@@ -105,4 +107,48 @@ describe('formula', () => {
     assert.ok(reg.kind('math.formula').fields.find(f => f.key === 'tex').symbols); assert.ok(reg.kind('math.calc').fields.find(f => f.key === 'expr').keypad);
     const h = reg.helper('math.symbols'); assert.ok(h.CATEGORIES.length >= 8); assert.equal(typeof h.insert, 'function'); assert.ok(h.KEYPAD.basic.length >= 20);
   });
+});
+
+describe('geometry figure, ruler, protractor', () => {
+  const texts = (k, d, loc = 'en') => { const c = rec(); K(k).draw(c, make(k, d), Object.assign({}, ctx, { locale: loc })); return c.calls.filter(x => x[0] === 'fillText').map(x => x[1]); };
+  test('a 3-4-5 triangle is right-angled with area 6', () => {
+    const t = texts('math.shape', { shape: 'triangle', a: 3, b: 4, c: 5 });
+    assert.ok(t.includes('right, scalene'), t.join('|')); assert.ok(t.includes('6 cm²')); assert.ok(t.includes('12 cm')); assert.ok(t.includes('90°'));
+  });
+  test('Swedish names and decimal comma', () => {
+    const t = texts('math.shape', { shape: 'circle', a: 1, unit: 'm' }, 'sv');
+    assert.ok(t.includes('Omkrets:')); assert.ok(t.includes('3,1416 m²'), t.join('|'));
+    assert.ok(texts('math.shape', { shape: 'triangle', a: 2, b: 2, c: 2 }, 'sv').includes('spetsvinklig, liksidig'));
+  });
+  test('impossible sides say so', () => { assert.ok(texts('math.shape', { a: 1, b: 2, c: 3 }).includes("These sides can't form a triangle")); });
+  test('validity', () => {
+    for (const d of [{ shape: 'hexagon' }, { a: 0 }, { b: -2 }, { c: 2e6 }, { n: 2 }, { n: 3.5 }, { unit: 'way too long' }, { color: 'blue' }]) assert.ok(!reg.validObj(make('math.shape', d)), JSON.stringify(d));
+    for (const d of [{ len: 0 }, { len: 101 }, { unit: 'km' }, { vertical: 'yes' }]) assert.ok(!reg.validObj(make('math.ruler', d)), JSON.stringify(d));
+    assert.ok(!reg.validObj(make('math.protractor', { flip: 1 })));
+  });
+  test('the ruler is real size and resizes to its length; upright swaps the sides', () => {
+    const it = make('math.ruler', { len: 10, unit: 'cm' });
+    assert.deepEqual(K('math.ruler').fit(it), { w: Math.round(10 * 96 / 2.54 + 28), h: 56 });
+    assert.deepEqual(K('math.ruler').fit(make('math.ruler', { len: 10, unit: 'cm', vertical: true })), { w: 56, h: Math.round(10 * 96 / 2.54 + 28) });
+    assert.equal(K('math.ruler').fit(make('math.ruler', { len: 2, unit: 'in' })).w, 2 * 96 + 28);
+    assert.deepEqual(K('math.ruler').fitKeys, ['len', 'unit', 'vertical']);
+    const t = texts('math.ruler', { len: 3, unit: 'cm' }); assert.deepEqual(t, ['0', '1', '2', '3', 'cm']);
+    assert.deepEqual(texts('math.ruler', { len: 20, unit: 'mm' }), ['0', '10', '20', 'mm']);
+    assert.deepEqual(texts('math.ruler', { len: 1, unit: 'in' }, 'sv'), ['0', '1', 'tum']);
+  });
+  test('the protractor numbers 0 to 180 by tens', () => { const t = texts('math.protractor', {}); assert.equal(t.length, 19); assert.equal(t[0], '0'); assert.equal(t[18], '180'); });
+});
+describe('fields that depend on the figure', () => {
+  const keys = d => reg.visibleFields(make('math.shape', d)).map(f => f.key);
+  test('each figure shows only its own measurements', () => {
+    assert.deepEqual(keys({ shape: 'triangle' }), ['shape', 'a', 'b', 'c', 'unit', 'color']);
+    assert.deepEqual(keys({ shape: 'circle' }), ['shape', 'a', 'unit', 'color']);
+    assert.deepEqual(keys({ shape: 'polygon' }), ['shape', 'a', 'n', 'unit', 'color']);
+    assert.deepEqual(keys({ shape: 'rect' }), ['shape', 'a', 'b', 'unit', 'color']);
+  });
+  test('labels say what the number means', () => {
+    assert.equal(reg.visibleFields(make('math.shape', { shape: 'circle' })).find(f => f.key === 'a').label.sv, 'r (radie)');
+  });
+  test('a shared key still edits the value, whatever figure is shown', () => { assert.equal(reg.setField(make('math.shape', { shape: 'circle' }), 'a', '2,5').data.a, 2.5); });
+  test('a missing value counts as the default', () => { const it = make('math.shape', {}); delete it.data.shape; assert.deepEqual(reg.visibleFields(it).map(f => f.key), ['shape', 'a', 'b', 'c', 'unit', 'color']); });
 });

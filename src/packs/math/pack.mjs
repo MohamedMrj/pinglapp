@@ -1,10 +1,11 @@
-// The Math & Teaching pack, phase 1: function graph, number line, fraction visual, calculator.
+// The Math & Teaching pack, phase 1: formula, function graph, number line, fraction visual, calculator, geometry figure, ruler, protractor.
 // Every kind keeps its state as plain data (so it saves, syncs, undoes and exports like any board object) and draws
 // itself from that data with the canvas context the page gives it. ctx = { col(c), ink, bg, font, locale }.
 import { compile, evaluate, fmt, toFraction, MathError } from '../../math/eval.mjs';
 import { niceStep, ticks, tickLabel, sample, roots, viewport, cleanWindow } from './graph.mjs';
 import { parseTex, layout, drawOps, TexError } from '../../math/tex.mjs';
 import * as symbols from '../../math/symbols.mjs';
+import * as geo from '../../math/geometry.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -252,7 +253,130 @@ const formula = {
   },
 };
 
-export const KINDS = [formula, graph, numberline, fraction, calc];
+
+// ---------------------------------------------------------------- geometry
+const SHAPE_LABELS = { en: { triangle: 'Triangle (3 sides)', right: 'Right triangle (legs)', rect: 'Rectangle', circle: 'Circle (radius)', polygon: 'Regular polygon' },
+  sv: { triangle: 'Triangel (3 sidor)', right: 'Rätvinklig triangel (kateter)', rect: 'Rektangel', circle: 'Cirkel (radie)', polygon: 'Regelbunden månghörning' } };
+const ROW_NAMES = { en: { perimeter: 'Perimeter', area: 'Area', angleA: '∠A', angleB: '∠B', angleC: '∠C', hyp: 'Hypotenuse', diagonal: 'Diagonal', diameter: 'Diameter', circumference: 'Circumference', interior: 'Interior angle', diagonals: 'Diagonals' },
+  sv: { perimeter: 'Omkrets', area: 'Area', angleA: '∠A', angleB: '∠B', angleC: '∠C', hyp: 'Hypotenusa', diagonal: 'Diagonal', diameter: 'Diameter', circumference: 'Omkrets', interior: 'Inre vinkel', diagonals: 'Diagonaler' } };
+const unitStr = s => String(s == null ? 'cm' : s).trim();
+const hex = v => v == null || /^#[0-9a-f]{6}$/i.test(v);
+const shape = {
+  id: 'math.shape', pack: 'math', version: 1, label: L('Geometry figure', 'Geometrifigur'),
+  defaults: () => ({ w: 460, h: 250, data: { shape: 'triangle', a: 5, b: 4, c: 3, n: 6, unit: 'cm', color: '#1971c2' } }),
+  fields: [
+    { row: 0, key: 'shape', type: 'select', options: geo.SHAPES, labels: SHAPE_LABELS, label: L('Figure', 'Figur') },
+    ...[['triangle', 'a', 'b', 'c'], ['right', 'a (leg)', 'b (leg)'], ['rect', 'a (width)', 'b (height)'], ['circle', 'r (radius)'], ['polygon', 's (side)']].flatMap(([sh, ...ls]) => ls.map((l, i) => ({
+      row: 0, key: 'abc'[i], type: 'number', min: 0.000001, max: geo.MAX_SIDE, when: { shape: [sh] },
+      label: L(l, l.replace('leg', 'katet').replace('width', 'bredd').replace('height', 'höjd').replace('radius', 'radie').replace('side', 'sida')) }))),
+    { row: 0, key: 'n', type: 'number', min: 3, max: 30, int: true, when: { shape: ['polygon'] }, label: L('Sides', 'Antal sidor') },
+    { row: 0, key: 'unit', type: 'text', maxLength: 8, label: L('Unit', 'Enhet') }, { row: 0, key: 'color', type: 'color', label: L('Colour', 'Färg') },
+  ],
+  validate: d => (d.shape == null || geo.SHAPES.includes(d.shape)) && ['a', 'b', 'c'].every(k => d[k] == null || (num(d[k], geo.MAX_SIDE) && d[k] > 0)) &&
+    (d.n == null || (Number.isInteger(d.n) && d.n >= 3 && d.n <= 30)) && (d.unit == null || str(d.unit, 8)) && hex(d.color),
+  draw(c, it, ctx) {
+    card(c, it, ctx);
+    const d = it.data, ink = ctx.col('#1e1e1e'), col = ctx.col(d.color || '#1971c2'), loc = ctx.locale, u = unitStr(d.unit), nm = ROW_NAMES[loc] || ROW_NAMES.en;
+    const m = geo.measure(d), pad = 16, split = Math.min(it.w * 0.55, it.w - 150);
+    const box = { x: it.x + pad + 44, y: it.y + pad + 14, w: split - 2 * pad - 70, h: it.h - 2 * pad - 30 };
+    const f2 = v => fmt(v, { locale: loc, digits: 5 }), len = v => f2(v) + (u ? ' ' + u : ''), ar = v => f2(v) + (u ? ' ' + u + '²' : ''), deg = v => f2(v) + '°';
+    if (m.error) {
+      text(c, loc === 'sv' ? (m.error === 'triangle' ? 'Sidorna kan inte bilda en triangel' : 'Ogiltiga mått') : (m.error === 'triangle' ? "These sides can't form a triangle" : 'Invalid measurements'), it.x + it.w / 2, it.y + it.h / 2, 15, ctx.col('#e03131'), ctx, 'center', 'middle');
+      return;
+    }
+    const fig = m.fig; c.lineWidth = 2.2; c.lineJoin = 'round'; c.strokeStyle = ink; c.fillStyle = col;
+    const tint = () => { c.save(); c.globalAlpha = 0.18; c.fill(); c.restore(); };
+    const poly = pts => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); tint(); c.stroke(); };
+    const sideLabel = (p, q, s, cx, cy) => { const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; let nx = dy / l, ny = -dx / l; if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; } c.font = `600 12px ${ctx.font}`; const off = 6 + Math.abs(nx) * c.measureText(s).width / 2 + Math.abs(ny) * 8; text(c, s, mx + nx * off, my + ny * off, 12, col, ctx, 'center', 'middle', '600'); };
+    const centre = pts => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+    const shown = d.shape || 'triangle';
+    if (shown === 'circle') {
+      const r = Math.min(box.w, box.h) / 2, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); tint(); c.stroke();
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + r, cy); c.stroke(); c.fillStyle = ink; c.beginPath(); c.arc(cx, cy, 3, 0, Math.PI * 2); c.fill();
+      text(c, 'r = ' + len(fig.radius), cx + r / 2, cy - 9, 12, col, ctx, 'center', 'middle', '600');
+    } else {
+      const { pts } = geo.fitPoints(fig.points, box); poly(pts); const ctr = centre(pts);
+      if (shown === 'triangle') {
+        const [A, B, C] = pts, s = fig.sides; // a opposite A, so a = BC, b = CA, c = AB
+        sideLabel(B, C, 'a = ' + f2(s[0]), ...ctr); sideLabel(C, A, 'b = ' + f2(s[1]), ...ctr); sideLabel(A, B, 'c = ' + f2(s[2]), ...ctr);
+        pts.forEach((p, i) => { const q = [ctr[0] - p[0], ctr[1] - p[1]], l = Math.hypot(q[0], q[1]) || 1; text(c, 'ABC'[i], p[0] - q[0] / l * 13, p[1] - q[1] / l * 13, 13, ink, ctx, 'center', 'middle', '700'); });
+      } else if (shown === 'right') {
+        const [O, P, Q] = pts, k = 12, ux = Math.sign(P[0] - O[0]), uy = Math.sign(Q[1] - O[1]);
+        c.beginPath(); c.moveTo(O[0] + ux * k, O[1]); c.lineTo(O[0] + ux * k, O[1] + uy * k); c.lineTo(O[0], O[1] + uy * k); c.stroke();
+        sideLabel(O, P, 'b = ' + f2(fig.legs[1]), ...ctr); sideLabel(O, Q, 'a = ' + f2(fig.legs[0]), ...ctr); sideLabel(P, Q, 'c = ' + f2(fig.hyp), ...ctr);
+      } else if (shown === 'rect') {
+        sideLabel(pts[0], pts[1], 'a = ' + f2(fig.sides[0]), ...ctr); sideLabel(pts[1], pts[2], 'b = ' + f2(fig.sides[1]), ...ctr);
+      } else sideLabel(pts[0], pts[1], 's = ' + f2(fig.side) + `  (n = ${fig.n})`, ...ctr);
+    }
+    // the measurements, one per line, on the right
+    const x0 = it.x + split, name = shown === 'triangle' && fig.kind ? (loc === 'sv' ? { right: 'rätvinklig', acute: 'spetsvinklig', obtuse: 'trubbvinklig' }[fig.kind] + ', ' + { equilateral: 'liksidig', isosceles: 'likbent', scalene: 'oliksidig' }[fig.sideKind]
+      : fig.kind + ', ' + fig.sideKind) : '';
+    let y = it.y + 30;
+    if (name) { text(c, name, x0, y, 12, ctx.col('#868e96'), ctx, 'left', 'middle'); y += 24; }
+    c.save(); c.beginPath(); c.rect(x0 - 4, it.y + 4, it.w - split, it.h - 8); c.clip();
+    for (const [k, v, kind] of m.rows) {
+      const s = kind === 'len' ? len(v) : kind === 'area' ? ar(v) : kind === 'deg' ? deg(v) : f2(v);
+      text(c, (nm[k] || k) + ':', x0, y, 13, ctx.col('#495057'), ctx, 'left', 'middle'); text(c, s, it.x + it.w - 14, y, 14, ink, ctx, 'right', 'middle', '700'); y += 26;
+    }
+    c.restore();
+  },
+};
+
+// ---------------------------------------------------------------- ruler and protractor (instruments, drawn at real size on a 96 dpi screen at 100 %)
+const PX_CM = 96 / 2.54;
+// per unit: pixels per tick, ticks per unit, ticks between numbers, ticks per number step
+const TICKS = { cm: { px: PX_CM / 10, per: 10, major: 10, div: 10 }, mm: { px: PX_CM / 10, per: 1, major: 10, div: 1 }, in: { px: 12, per: 8, major: 8, div: 8 } };
+const rulerLen = d => { const T = TICKS[d.unit in TICKS ? d.unit : 'cm'], n = Math.max(1, Math.min(100, d.len || 15)); return Math.round(n * T.per * T.px + 28); };
+const ruler = {
+  id: 'math.ruler', pack: 'math', version: 1, label: L('Ruler', 'Linjal'),
+  defaults: () => ({ w: rulerLen({ len: 15, unit: 'cm' }), h: 56, data: { len: 15, unit: 'cm', vertical: false } }),
+  fields: [
+    { key: 'len', type: 'number', min: 1, max: 100, int: true, label: L('Length', 'Längd') },
+    { key: 'unit', type: 'select', options: ['cm', 'mm', 'in'], labels: { en: { cm: 'cm', mm: 'mm', in: 'inches' }, sv: { cm: 'cm', mm: 'mm', in: 'tum' } }, label: L('Unit', 'Enhet') },
+    { key: 'vertical', type: 'bool', label: L('Upright', 'Stående') },
+  ],
+  validate: d => (d.len == null || (Number.isInteger(d.len) && d.len >= 1 && d.len <= 100)) && (d.unit == null || d.unit in TICKS) && (d.vertical == null || typeof d.vertical === 'boolean'),
+  fitKeys: ['len', 'unit', 'vertical'],
+  fit(it) { const l = rulerLen(it.data); return it.data.vertical ? { w: 56, h: l } : { w: l, h: 56 }; },
+  draw(c, it, ctx) {
+    const d = it.data, vert = !!d.vertical, unit = d.unit in TICKS ? d.unit : 'cm', T = TICKS[unit], n = Math.max(1, Math.min(100, d.len || 15)), ink = ctx.col('#1e1e1e');
+    const W = vert ? it.h : it.w, H = vert ? it.w : it.h;
+    c.save();
+    if (vert) { c.translate(it.x + it.w, it.y); c.rotate(Math.PI / 2); } else c.translate(it.x, it.y);
+    c.fillStyle = ctx.col('#ffe8a3'); c.strokeStyle = ctx.col('#c9a227'); c.lineWidth = 1.5;
+    c.beginPath(); if (c.roundRect) c.roundRect(0, 0, W, H, 6); else c.rect(0, 0, W, H); c.fill(); c.stroke();
+    c.strokeStyle = ink; c.lineWidth = 1; c.beginPath();
+    const total = n * T.per, half = T.major / 2;
+    for (let i = 0; i <= total; i++) { const x = 14 + i * T.px, h = i % T.major === 0 ? 16 : i % half === 0 && Number.isInteger(half) ? 11 : 7; c.moveTo(x, 0); c.lineTo(x, h); }
+    c.stroke();
+    for (let i = 0; i <= total; i += T.major) text(c, String(i / T.div), 14 + i * T.px, 20, 12, ink, ctx, 'center', 'top');
+    text(c, unit === 'in' ? (ctx.locale === 'sv' ? 'tum' : 'in') : unit, W - 6, H - 6, 12, ink, ctx, 'right', 'alphabetic', '600');
+    c.restore();
+  },
+};
+const protractor = {
+  id: 'math.protractor', pack: 'math', version: 1, label: L('Protractor', 'Gradskiva'),
+  defaults: () => ({ w: 300, h: 168, data: { flip: false } }),
+  fields: [{ key: 'flip', type: 'bool', label: L('Upside down', 'Upp och ner') }],
+  validate: d => d.flip == null || typeof d.flip === 'boolean',
+  draw(c, it, ctx) {
+    const d = it.data, ink = ctx.col('#1e1e1e'), R = Math.max(20, Math.min(it.w / 2 - 6, it.h - 18)), cx = it.x + it.w / 2, flip = !!d.flip;
+    const cy = flip ? it.y + 8 : it.y + it.h - 8, sgn = flip ? 1 : -1;
+    c.beginPath(); c.arc(cx, cy, R, flip ? 0 : Math.PI, flip ? Math.PI : 2 * Math.PI, false); c.closePath();
+    c.save(); c.globalAlpha = 0.4; c.fillStyle = ctx.col('#a5d8ff'); c.fill(); c.restore();
+    c.strokeStyle = ink; c.lineWidth = 1.5; c.stroke();
+    c.lineWidth = 1; c.beginPath();
+    for (let a = 0; a <= 180; a++) {
+      const th = a * Math.PI / 180, len = a % 10 === 0 ? 14 : a % 5 === 0 ? 10 : 6;
+      c.moveTo(cx + Math.cos(th) * R, cy + sgn * Math.sin(th) * R); c.lineTo(cx + Math.cos(th) * (R - len), cy + sgn * Math.sin(th) * (R - len));
+    }
+    c.moveTo(cx - 6, cy); c.lineTo(cx + 6, cy); c.moveTo(cx, cy - 6); c.lineTo(cx, cy + 6); c.stroke();
+    for (let a = 0; a <= 180; a += 10) { const th = a * Math.PI / 180, r = R - 26; text(c, String(a), cx + Math.cos(th) * r, cy + sgn * Math.sin(th) * r, 10, ink, ctx, 'center', 'middle'); }
+  },
+};
+
+export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor];
 export function register(reg) {
   for (const k of KINDS) reg.registerKind(k);
   reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });
