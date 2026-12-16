@@ -6,6 +6,7 @@ import { niceStep, ticks, tickLabel, sample, roots, viewport, cleanWindow } from
 import { parseTex, layout, drawOps, TexError } from '../../math/tex.mjs';
 import * as symbols from '../../math/symbols.mjs';
 import * as geo from '../../math/geometry.mjs';
+import { solve as solveEq, SolveError } from '../../math/solve.mjs';
 
 const fin = Number.isFinite, str = (v, n) => typeof v === 'string' && v.length <= n;
 const num = (v, lim = 1e9) => fin(v) && Math.abs(v) <= lim;
@@ -376,7 +377,101 @@ const protractor = {
   },
 };
 
-export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor];
+// ---------------------------------------------------------------- equation solver with steps
+// What each step does, in words. {by} is the term or number moved; the equation itself is drawn as a formula.
+const RULES = {
+  en: { start: 'Equation', simplify: 'Expand and simplify', swap: 'Swap the sides', sub: 'Subtract {by} from both sides', add: 'Add {by} to both sides', div: 'Divide both sides by {by}',
+    negate: 'Multiply both sides by −1', check: 'Check', zero: 'Everything on one side', isolate: 'Get x² alone', root: 'Take the square root: two signs', factor: 'Factor out {v}',
+    zeroprod: 'A product is 0 when a factor is 0', pq: 'pq formula', formula: 'Quadratic formula', pqd: 'Under the root', disc: 'Discriminant', roots: 'Solutions', double: 'One (double) root',
+    noreal: 'No real solutions', always: 'True for every {v}', never: 'No solution', numeric: 'Solved numerically' },
+  sv: { start: 'Ekvation', simplify: 'Förenkla', swap: 'Byt plats på leden', sub: 'Subtrahera {by} i båda leden', add: 'Addera {by} i båda leden', div: 'Dividera båda leden med {by}',
+    negate: 'Multiplicera båda leden med −1', check: 'Kontroll', zero: 'Samla allt i ett led', isolate: 'Isolera x²', root: 'Dra roten ur: två tecken', factor: 'Bryt ut {v}',
+    zeroprod: 'Nollproduktmetoden', pq: 'pq-formeln', formula: 'Lösningsformeln', pqd: 'Under rottecknet', disc: 'Diskriminanten', roots: 'Lösningar', double: 'En dubbelrot',
+    noreal: 'Saknar reella lösningar', always: 'Gäller för alla {v}', never: 'Saknar lösning', numeric: 'Löst numeriskt' },
+};
+const SOLVE_ERR = { sv: { 'more than one unknown': 'mer än en obekant', 'function': 'funktioner kan inte lösas här', 'unknown in a denominator': 'den obekanta står i en nämnare', 'only whole powers': 'bara heltalsexponenter',
+  'degree too high': 'för hög grad', 'no "="': 'inget "="', 'more than one "="': 'mer än ett "="', 'not understood': 'förstås inte', 'too long': 'för lång', 'division by zero': 'division med noll', 'constant': 'konstant', 'numbers too large': 'för stora tal' } };
+const solveErr = (e, l) => { const m = String(e.message), [k, ...r] = m.split(': '); return l === 'sv' && SOLVE_ERR.sv[k] ? SOLVE_ERR.sv[k] + (r.length && k !== 'not understood' ? ': ' + r.join(': ') : '') : m; };
+const solveCache = new Map();
+function solved(eq, method) {
+  const key = method + '|' + eq; if (solveCache.has(key)) return solveCache.get(key);
+  let r; try { r = solveEq(eq, { method }); } catch (e) { r = { error: e instanceof SolveError ? e : new SolveError('not understood') }; }
+  if (solveCache.size > 100) solveCache.clear(); solveCache.set(key, r); return r;
+}
+// the lines to draw: [{ say: words, tex }]; a hidden solution shows only the equation
+function solveLines(d, l) {
+  const r = solved(String(d.eq || ''), d.method === 'formula' ? 'formula' : 'pq'), W = RULES[l];
+  if (r.error) return { error: solveErr(r.error, l), lines: [] };
+  const v = r.variable, lines = [];
+  for (const s of r.steps) {
+    const say = W[s.rule].replace('{by}', s.by ? s.by.text : '').replace('{v}', v);
+    let tex = s.tex;
+    if (s.rule === 'check') tex = `${l === 'sv' ? '\\text{VL}' : '\\text{LHS}'} = ${s.left.replace(/^(-?)(\d+)\/(\d+)$/, '$1\\frac{$2}{$3}')}, \\quad ${l === 'sv' ? '\\text{HL}' : '\\text{RHS}'} = ${s.right.replace(/^(-?)(\d+)\/(\d+)$/, '$1\\frac{$2}{$3}')}${s.ok ? ' \\quad ✓' : ''}`;
+    if (s.rule === 'zeroprod' && l === 'sv') tex = tex.replace('\\text{or}', '\\text{eller}');
+    if (s.rule === 'numeric') tex = r.solutions.length ? r.solutions.map((z, i) => `${v}_{${i + 1}} \\approx ${fmt(z.value, { locale: l, digits: 6 })}`).join(' \\quad ') : (l === 'sv' ? '\\text{inga reella lösningar}' : '\\text{no real solutions}');
+    if (s.rule === 'roots' && s.approx) tex += ` \\quad (${s.approx.map(a => '\\approx ' + fmt(a, { locale: l, digits: 5 })).join(', \\; ')})`;
+    lines.push({ rule: s.rule, say, tex });           // the typesetter reads "0,5" as one number (decimal comma)
+    if (d.hide && !d.shown) break;
+  }
+  // the line that gives the answer is drawn in blue: for a linear equation the one before the check
+  const hidden = !!(d.hide && !d.shown);
+  if (!hidden) lines.forEach((x, i) => { x.answer = ANSWER.has(x.rule) || (r.kind === 'linear' && i === lines.length - 2 && lines[i + 1].rule === 'check'); });
+  return { lines, hidden, r };
+}
+const SOLVE_SIZE = 20, SAY_W = 0.34, ANSWER = new Set(['roots', 'double', 'root', 'zeroprod', 'numeric', 'noreal', 'always', 'never']);
+function solveGeo(d, l, measure, w) {
+  const { lines, error, hidden } = solveLines(d, l), rows = lines.map(x => { const b = typeset(x.tex, SOLVE_SIZE, measure); return { ...x, box: b, h: b.error ? 26 : Math.max(26, b.a + b.d + 10) }; });
+  return { rows, error, hidden, h: 16 + rows.reduce((a, r) => a + r.h, 0) + (error ? 30 : 0) + (d.hide && !d.shown ? 40 : 0) + 10 };
+}
+const solveKind = {
+  id: 'math.solve', pack: 'math', version: 1, label: L('Solve an equation', 'Lös en ekvation'),
+  defaults: () => ({ w: 560, h: 320, data: { eq: '2x^2 + 3x - 2 = 0', method: 'pq', hide: false, shown: false } }),
+  fields: [
+    { row: 0, key: 'eq', type: 'text', maxLength: 300, keypad: true, label: L('Equation, e.g. 3x + 5 = 2x − 7', 'Ekvation, t.ex. 3x + 5 = 2x − 7') },
+    { row: 1, key: 'method', type: 'select', options: ['pq', 'formula'], labels: { en: { pq: 'pq formula', formula: 'Quadratic formula' }, sv: { pq: 'pq-formeln', formula: 'Lösningsformeln (abc)' } }, label: L('Second degree', 'Andragrads') },
+    { row: 1, key: 'hide', type: 'bool', label: L('Exercise: hide the solution', 'Övning: dölj lösningen') },
+    { row: 1, key: 'reveal', type: 'button', primary: true, when: { hide: [true] }, label: L('Show / hide solution', 'Visa / dölj lösningen') },
+  ],
+  validate: d => (d.eq == null || str(d.eq, 300)) && (d.method == null || d.method === 'pq' || d.method === 'formula') && (d.hide == null || typeof d.hide === 'boolean') && (d.shown == null || typeof d.shown === 'boolean'),
+  change(it, key) {
+    if (key === 'reveal') it.data.shown = !it.data.shown;
+    else if (key === 'hide' || key === 'eq') it.data.shown = false;            // a new exercise starts hidden
+  },
+  fitKeys: ['eq', 'method', 'hide', 'shown', 'reveal'], fitAnchor: 'topleft',
+  fit(it, measure) {
+    const m = measure || ((s, px) => String(s).length * px * 0.55);
+    const g = solveGeo(it.data, 'sv', m, it.w), e = solveGeo(it.data, 'en', m, it.w);
+    const widest = Math.max(...[...g.rows, ...e.rows].map(r => (r.box.error ? 0 : r.box.w)), 0);
+    return { w: Math.max(it.w, Math.min(1400, Math.ceil(widest / (1 - SAY_W) + 40))), h: Math.ceil(Math.max(g.h, e.h, 80)) };
+  },
+  draw(c, it, ctx) {
+    card(c, it, ctx);
+    const l = ctx.locale === 'sv' ? 'sv' : 'en', d = it.data, g = solveGeo(d, l, measureWith(c, ctx), it.w), ink = ctx.col('#1e1e1e'), mid = ctx.col('#868e96');
+    c.save(); c.beginPath(); c.rect(it.x, it.y, it.w, it.h); c.clip();
+    const sayW = it.w * SAY_W, fx = it.x + sayW;
+    let y = it.y + 12;
+    if (g.error) { text(c, g.error, it.x + 14, y + 16, 14, ctx.col('#e03131'), ctx); text(c, String(d.eq || ''), it.x + 14, y + 36, 13, mid, ctx); c.restore(); return; }
+    g.rows.forEach((row, i) => {
+      const answer = row.answer;
+      if (i > 0) { c.strokeStyle = ctx.col('#f1f3f5'); c.lineWidth = 1; c.beginPath(); c.moveTo(it.x + 10, y); c.lineTo(it.x + it.w - 10, y); c.stroke(); }
+      text(c, row.say, it.x + 14, y + row.h / 2, 12, i === 0 ? ink : mid, ctx, 'left', 'middle', i === 0 ? '600' : '');
+      if (row.box.error) text(c, row.tex, fx, y + row.h / 2, 13, mid, ctx, 'left', 'middle');
+      else {
+        const k = Math.min(1, (it.x + it.w - 12 - fx) / Math.max(1, row.box.w));
+        c.save(); c.translate(fx, y + row.h / 2); c.scale(k, k); drawOps(c, row.box, 0, (row.box.a - row.box.d) / 2, answer ? ctx.col('#1864ab') : ink, ctx.font); c.restore();
+      }
+      y += row.h;
+    });
+    if (g.hidden) {
+      c.fillStyle = ctx.col('#f8f9fa'); c.strokeStyle = ctx.col('#dee2e6'); c.setLineDash([5, 4]);
+      c.beginPath(); if (c.roundRect) c.roundRect(it.x + 12, y + 4, it.w - 24, 30, 6); else c.rect(it.x + 12, y + 4, it.w - 24, 30); c.fill(); c.stroke(); c.setLineDash([]);
+      text(c, l === 'sv' ? 'Lösningen är dold – försök själv först' : 'The solution is hidden – try it yourself first', it.x + it.w / 2, y + 19, 13, mid, ctx, 'center', 'middle');
+    }
+    c.restore();
+  },
+};
+
+export const KINDS = [formula, graph, numberline, fraction, calc, shape, ruler, protractor, solveKind];
 export function register(reg) {
   for (const k of KINDS) reg.registerKind(k);
   reg.setHelper('math.symbols', { CATEGORIES: symbols.CATEGORIES, search: symbols.search, insert: symbols.insert, KEYPAD: symbols.KEYPAD, keypress: symbols.keypress });

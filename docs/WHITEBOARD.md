@@ -64,6 +64,19 @@ Field types: text, textarea (`code: true` for monospace and Tab indenting, `rows
 different labels, e.g. "r (radius)" for circles), and on the kind `fit(it, measure)` with `fitKeys` (resize the object to its content when
 one of those fields changes; `fitAnchor: 'topleft'` keeps the corner in place), and `change(it, key)` to adjust other data when a field changes.
 
+## Math pack, phase 2: solving equations (`math.solve`, `src/math/solve.mjs`)
+
+- The solver handles one unknown (x is preferred, otherwise whatever letter is used), with both sides polynomials in it.
+  - Brackets, fractions, decimal commas and powers are fine. Functions, the unknown in a denominator, and non-whole powers are refused with a clear reason.
+  - All arithmetic uses exact BigInt fractions, so `0,5x = 1,25` gives `5/2` and never `2.4999…`.
+- Linear equations: expand, turn the sides round if the unknown is only on the right, move the unknowns left and the numbers right, divide, then check. The check shows LHS = RHS (VL = HL in Swedish).
+- Quadratic equations use the shortcuts first: `x² = k` gives ±√k, and when there is no constant term x is factored out and the zero-product rule applies.
+  - Otherwise the pq formula (default, as in Swedish schools) or the quadratic formula is used, showing the discriminant.
+  - Roots are fractions or simplified square roots (`−1 ± √2`, `√2/2`) with decimals alongside, a double root is shown once, and "no real solutions" is stated when there are none.
+- Degree 3 to 12 are solved numerically (sign changes plus double roots).
+- Each step is worded in the user's language and the equation is typeset. Lines that only repeat the one before are left out.
+- Exercise mode ("hide the solution") shows only the equation until someone presses Show. A new equation hides the solution again.
+
 ## Software & Systems pack (`code`, theme "Software & Systems")
 
 Everything is written as text in the object's settings (a multi-line field: Tab indents, Esc then Tab moves on) and drawn on the canvas, so
