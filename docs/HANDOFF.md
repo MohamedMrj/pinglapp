@@ -17,9 +17,10 @@ State as of 2026-12-16. Read this first, then `docs/ROADMAP.md` (decisions, mile
 | M12 | `7a8576b` | `wb-m12-stats` | Statistics card: measures, box plot, histogram, bars, dots |
 | M13 | `710de21` | `wb-m13-tree` | Probability trees with exact products and marked events |
 | M14 | `46ae2c5` | `wb-m14-bughunt` | Bug hunt: board journal on close, host-counted poll votes, vendored libraries |
-| M15 | see `git log` | `wb-m15-roles` | Roles enforced by the host (editor, contributor, viewer, watch only), quick set-ups, items hidden from guests |
+| M15 | `b600ebb` | `wb-m15-roles` | Roles enforced by the host (editor, contributor, viewer, watch only), quick set-ups, items hidden from guests |
+| M16 | see `git log` | `wb-m16-ink` | Handwriting recognition: own offline recogniser that learns, plus the browser's engine |
 
-The last full build-test was green: 757 unit tests, 173 portable E2E, 175 minified E2E (M15).
+The last full build-test was green: 773 unit tests, 176 portable E2E, 178 minified E2E (M16).
 
 ## What the app is
 
@@ -38,9 +39,8 @@ The owner asked whether the branch is ready to merge to `main` (merging deploys 
 
 `main` has no commits of its own, so the merge is a fast-forward. The owner merges and pushes.
 
-1. **M16: handwriting recognition** (the owner chose this next; AI is skipped). Decision: the app's own small offline recogniser (it can learn the user's handwriting, stored on the device), plus the browser's own engine where one exists. Strokes are always kept, and nothing changes until the user confirms.
-2. Roles are done (M15), enforced by the host with no database change: the owner chose this because live boards never reach Supabase.
-3. More maths tools, if the owner wants them.
+1. Roles (M15) and handwriting (M16) are done. Roles are enforced by the host with no database change (owner's choice: live boards never reach Supabase). Handwriting: own offline recogniser plus the browser's engine (owner's choice). AI is skipped for now.
+2. Open for the owner to choose: more maths tools, or the hand test on real devices (sharing, sync, roles, handwriting with a real pen) before or after merging.
 3. Cloudflare Turnstile is still loaded from Cloudflare: it can't be pinned or vendored. It is a service, not a CDN copy of a library.
 4. Smaller open points:
    - confirm with the owner that the app's own TeX engine is used instead of KaTeX;
@@ -73,6 +73,8 @@ The owner asked whether the branch is ready to merge to `main` (merging deploys 
   - `sw.js` uses cache `ping-v8` and precaches all pack bundles. The `vendor/` files are cached when first used.
   - Vendored libraries are in `vendor/` (see `vendor/README.md`). `build.mjs` fails on a CDN address or an SRI mismatch.
 - **Board journal:** `wbFlush` (on `pagehide`/hidden) copies an unsaved board into localStorage under `ping.wbj.<id>`; `wbRecoverJournals` puts it in the database at start.
+- **Handwriting:** `src/ink/recognize.mjs` (pure, tested in `tests/ink.recognize.test.mjs`) is in `packs/core.js` as the helper `ink.read`; the page part is `wbInkOpen`/`wbInkInsert` (the selection bar's ✍, `data-wb-style="read"`). Learned templates: localStorage `ping.inkLearned`.
+- **Roles:** `Board.caps(role, perms)`, `wbRoleOf`, `wbPermsFor`; hidden items are filtered by `wbForGuests` around the host's connection.
 - **Settings buttons in a shared board:** a guest sends `{k:'press', id, key}`, and `wbHostPress` does it on the host's copy. `setField(it, key, value, who)` passes `who` to `change()`.
   - See `docs/BUILD.md`.
 

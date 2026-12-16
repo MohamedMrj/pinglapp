@@ -883,6 +883,9 @@ a.btn { color: var(--ink); text-decoration: none; }
 .wb-live-line { margin: 0; color: var(--ok); font-weight: 700; }
 .wb-name { display: flex; gap: 8px; align-items: center; }
 #wbShareDlg .modal { width: min(620px, 100%); }
+#wbInkText { width: 100%; font-size: calc(20px * var(--ts, 1)); resize: vertical; }
+.wb-ink-alts { display: flex; flex-wrap: wrap; gap: 6px; }
+#wbInkBody code { overflow-wrap: anywhere; }
 #wbShareDlg h4 { margin: 4px 0 -4px; font: 600 calc(14px * var(--ts, 1)) var(--font-display); }
 .tabs [data-tab="board"].live::after { content: " ●"; color: var(--ok); }
 body.wb-guest header .chip, body.wb-guest .tabs, body.wb-guest #pipBtn, body.wb-guest .banner { display: none !important; }
@@ -2021,6 +2024,12 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
   <div class="modal" role="dialog" aria-labelledby="noteShareTitle">
     <h2 id="noteShareTitle" data-i18n="noteShareH">Dela anteckningen med vänner</h2>
     <div id="noteShareBody" class="note-share"></div>
+  </div>
+</div>
+<div class="scrim" id="wbInkDlg" hidden>
+  <div class="modal" role="dialog" aria-labelledby="wbInkTitle">
+    <h2 id="wbInkTitle" data-i18n="wbInkH">Läs handskrift</h2>
+    <div id="wbInkBody" style="display:grid;gap:12px"></div>
   </div>
 </div>
 <div class="scrim" id="wbShareDlg" hidden>
@@ -6426,6 +6435,11 @@ const WB_T = {
     wbPreset_workshopHint: 'Everyone edits everything, adds pictures and points', wbPreset_classroomHint: 'Waiting room; students add and change only their own items, no pictures', wbPreset_presentationHint: 'Everyone follows your view and can vote, nobody edits',
     wbWelcomeOwn: 'You’re in! You can add things and change your own.', wbWelcomeWatch: 'You’re in, to watch.', wbNowRole: x => `The host changed your role: ${x}.`,
     wbBannerOwn: 'Your own items only', wbBannerWatch: 'Watch only',
+    wbInkBtn: 'Read handwriting', wbInkH: 'Read handwriting', wbInkAs: 'Insert as', wbInkText: 'Text', wbInkFormula: 'Formula', wbInkSays: 'It says (correct it if needed)',
+    wbInkTexHint: 'As a formula:', wbInkOr: 'Or:', wbInkLearn: 'Learn my handwriting from this (kept only on this device)', wbInkKeep: 'Your handwriting stays on the board; the result goes below it.',
+    wbInkEngine: 'Try the browser’s recogniser', wbInkNoEngine: 'This browser has no handwriting recogniser for this language.', wbInkNothing: 'Nothing to insert.', wbInkInsert: 'Insert', wbInkCancel: 'Cancel',
+    wbInkLearnCount: 'Not learned: the text must have one character for each written character.', wbInkLearned: n => `Learned ${n} characters of your handwriting.`,
+    wbInkForget: 'Forget my handwriting', wbInkForgetQ: 'Forget everything learned from your handwriting on this device?', wbInkForgotten: 'Forgotten.', wbInkDone: 'Inserted. Ctrl+Z takes it back.',
     wbHide: 'Hide from guests', wbUnhide: 'Show to guests', wbHiddenDone: n => n === 1 ? 'Hidden from guests. You still see it, faded.' : `${n} items hidden from guests. You still see them, faded.`, wbShownDone: n => n === 1 ? 'Guests see it again.' : `Guests see the ${n} items again.`,
     wbPermOthers: 'Guests can move and delete other people’s items (otherwise only their own)', wbPermImages: 'Guests can add pictures', wbPermLaser: 'Guests can use the laser pointer',
     wbPermExport: 'Guests can download the board', wbPermApprove: 'Ask me before someone joins (waiting room)', wbPermFollow: 'Everyone follows my view (I lead)',
@@ -6491,6 +6505,11 @@ const WB_T = {
     wbPreset_workshopHint: 'Alla redigerar allt, lägger till bilder och pekar', wbPreset_classroomHint: 'Väntrum; elever lägger till och ändrar bara sina egna saker, inga bilder', wbPreset_presentationHint: 'Alla följer din vy och kan rösta, ingen redigerar',
     wbWelcomeOwn: 'Du är med! Du kan lägga till saker och ändra dina egna.', wbWelcomeWatch: 'Du är med och tittar.', wbNowRole: x => `Värden ändrade din roll: ${x}.`,
     wbBannerOwn: 'Bara dina egna saker', wbBannerWatch: 'Bara titta',
+    wbInkBtn: 'Läs handskrift', wbInkH: 'Läs handskrift', wbInkAs: 'Infoga som', wbInkText: 'Text', wbInkFormula: 'Formel', wbInkSays: 'Det står (rätta om det behövs)',
+    wbInkTexHint: 'Som formel:', wbInkOr: 'Eller:', wbInkLearn: 'Lär dig min handstil av det här (sparas bara på den här enheten)', wbInkKeep: 'Din handskrift ligger kvar på tavlan; resultatet hamnar under den.',
+    wbInkEngine: 'Prova webbläsarens igenkänning', wbInkNoEngine: 'Den här webbläsaren har ingen handskriftsigenkänning för det här språket.', wbInkNothing: 'Inget att infoga.', wbInkInsert: 'Infoga', wbInkCancel: 'Avbryt',
+    wbInkLearnCount: 'Inte inlärt: texten måste ha ett tecken för varje skrivet tecken.', wbInkLearned: n => `Lärde mig ${n} tecken av din handstil.`,
+    wbInkForget: 'Glöm min handstil', wbInkForgetQ: 'Glömma allt som lärts av din handstil på den här enheten?', wbInkForgotten: 'Glömt.', wbInkDone: 'Infogat. Ctrl+Z tar bort det.',
     wbHide: 'Dölj för gäster', wbUnhide: 'Visa för gäster', wbHiddenDone: n => n === 1 ? 'Dold för gäster. Du ser den fortfarande, blekt.' : `${n} saker dolda för gäster. Du ser dem fortfarande, blekt.`, wbShownDone: n => n === 1 ? 'Gästerna ser den igen.' : `Gästerna ser de ${n} sakerna igen.`,
     wbPermOthers: 'Gäster får flytta och ta bort andras saker (annars bara sina egna)', wbPermImages: 'Gäster får lägga till bilder', wbPermLaser: 'Gäster får använda laserpekaren',
     wbPermExport: 'Gäster får ladda ner tavlan', wbPermApprove: 'Fråga mig innan någon går med (väntrum)', wbPermFollow: 'Alla följer min vy (jag leder)',
@@ -6977,6 +6996,109 @@ function wbStyleSel(fn) {
   for (const id of wb.sel) { const it = items[id]; if (!it || it.locked || !wbEditable(it)) continue; before[id] = Board.clone(it); fn(it); }
   wbCommit(before);
 }
+// ---------------------------------------------------------------- handwriting: selected pen strokes read as text or a formula
+// Offline, by the app's own recogniser (src/ink/recognize.mjs, in packs/core.js). Where the browser has its own
+// handwriting engine it is offered too, for text. Nothing changes until the person confirms, and the handwriting
+// stays on the board: the result goes below it, as one undo step. Corrections can teach the recogniser this person's
+// handwriting; what it learns is kept on this device only (localStorage) and can be forgotten.
+const WB_INK_STORE = 'ping.inkLearned';
+const wbInk = () => { const P = wbPacks(); return (P && P.helper('ink.read')) || null; };
+const wbInkLearned = () => { const I = wbInk(); try { return I ? I.cleanLearned(JSON.parse(wbStore(WB_INK_STORE))) : []; } catch (e) { return []; } };
+function wbInkOpen() {
+  const I = wbInk(), items = wbItems(), list = [...wb.sel].map(id => items[id]).filter(it => it && it.type === 'stroke');
+  if (!I || !list.length || !wbCanCreate('text')) return;
+  const strokes = list.map(it => it.pts), reading = I.read(strokes, { learned: wbInkLearned() });
+  wb.inkRead = { strokes, reading, mode: reading.mode, value: reading.text, box: Board.unionBounds(list, items), color: list[0].stroke, alts: [], engine: false, learn: false };
+  $('wbInkDlg').hidden = false; wbInkRender();
+  setTimeout(() => { const ta = $('wbInkText'); if (ta) { ta.focus(); ta.select(); } }, 30);
+}
+function wbInkRender() {
+  const k = wb.inkRead, I = wbInk(), body = $('wbInkBody'); if (!k || !I || !body) return;
+  const other = I.read(k.strokes, { learned: wbInkLearned(), mode: k.mode === 'math' ? 'text' : 'math' }).text;
+  const alts = [...new Set([...k.alts, other])].filter(a => a && a !== k.value).slice(0, 4), known = wbInkLearned().length;
+  const engine = 'createHandwritingRecognizer' in navigator && k.mode === 'text';
+  body.innerHTML = `
+    <div class="row"><span class="seg" role="group" aria-label="${esc(t('wbInkAs'))}">${['text', 'math'].map(m => `<button type="button" data-wb-ink-mode="${m}" aria-pressed="${k.mode === m}">${esc(t(m === 'text' ? 'wbInkText' : 'wbInkFormula'))}</button>`).join('')}</span></div>
+    <label class="wb-perm" style="display:grid;gap:6px">${esc(t('wbInkSays'))}<textarea class="input" id="wbInkText" rows="2" spellcheck="false">${esc(k.value)}</textarea></label>
+    ${k.mode === 'math' ? `<p class="hint">${esc(t('wbInkTexHint'))} <code id="wbInkTex">${esc(I.toTex(k.value))}</code></p>` : ''}
+    ${alts.length ? `<div class="wb-ink-alts"><span class="hint">${esc(t('wbInkOr'))}</span>${alts.map(a => `<button type="button" class="btn sm ghost" data-wb-ink-alt="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}
+    ${k.engine ? '' : `<label class="check"><input type="checkbox" id="wbInkLearn"${k.learn ? ' checked' : ''}> <span>${esc(t('wbInkLearn'))}</span></label>`}
+    <p class="hint">${esc(t('wbInkKeep'))}</p>
+    <div class="modal-foot">${engine ? `<button type="button" class="btn ghost" data-wb-ink="engine">${esc(t('wbInkEngine'))}</button>` : ''}${known ? `<button type="button" class="btn ghost" data-wb-ink="forget">${esc(t('wbInkForget'))}</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-wb-ink="cancel">${esc(t('wbInkCancel'))}</button><button type="button" class="btn primary" data-wb-ink="insert">${esc(t('wbInkInsert'))}</button></div>`;
+}
+function wbInkClose() { wb.inkRead = null; $('wbInkDlg').hidden = true; if (currentTab() === 'board') stage.focus({ preventScroll: true }); }
+// The browser's own recogniser (the Handwriting Recognition API, where there is one). Points get made-up times: the
+// board keeps where the pen went, not when.
+async function wbInkEngine() {
+  const k = wb.inkRead; if (!k) return;
+  const languages = [lang()];
+  try {
+    if (!navigator.queryHandwritingRecognizer || !(await navigator.queryHandwritingRecognizer({ languages }))) { toast(t('wbInkNoEngine')); return; }
+    const rec = await navigator.createHandwritingRecognizer({ languages });
+    const drawing = rec.startDrawing({ recognitionType: 'text', inputType: 'stylus', alternatives: 3 });
+    let ms = 0;
+    for (const st of k.strokes) { const s = new HandwritingStroke(); for (const p of st) s.addPoint({ x: p[0], y: p[1], t: (ms += 8) }); drawing.addStroke(s); ms += 150; }
+    const texts = ((await drawing.getPrediction()) || []).map(p => p && p.text).filter(Boolean);
+    try { drawing.clear(); rec.finish(); } catch (e) { }
+    if (wb.inkRead !== k) return;
+    if (!texts.length) { toast(t('wbInkNothing')); return; }
+    k.value = texts[0]; k.alts = texts.slice(1); k.engine = true; wbInkRender();
+  } catch (e) { toast(t('wbInkNoEngine')); }
+}
+async function wbInkInsert() {
+  const k = wb.inkRead, I = wbInk(), P = wbPacks(); if (!k || !I || !P || !wb.board) return;
+  const v = ($('wbInkText') ? $('wbInkText').value : k.value).trim();
+  if (!v) { toast(t('wbInkNothing')); return; }
+  if (!wbCanCreate(k.mode === 'math' ? 'obj' : 'text')) { toast(t('wbViewOnly')); return; }
+  if (!k.engine && $('wbInkLearn') && $('wbInkLearn').checked) {
+    const learned = I.learn(k.reading, v.replace(/\^/g, ''), wbInkLearned());
+    if (learned) { wbStore(WB_INK_STORE, JSON.stringify(learned)); toast(t('wbInkLearned', k.reading.groups.length)); } else toast(t('wbInkLearnCount'));
+  }
+  const b = k.box, id = uid(), z = wbTopZ(), lines = v.split('\n').length;
+  let it;
+  if (k.mode === 'math') {
+    try { await wbLoadPack('math'); } catch (e) { toast(t('wbPackOffline')); return; }
+    it = P.create('math.formula', b.x + b.w / 2, b.y + b.h + 60, id, { z, author: wb.me.cid, data: { tex: I.toTex(v).slice(0, 600), size: Math.max(16, Math.min(80, Math.round(b.h / lines * 0.7))) } });
+    if (!P.validObj(it)) { toast(t('wbInkNothing')); return; }
+    wbFitObj(it, it);
+    it.x = b.x; it.y = b.y + b.h + 12;
+  } else {
+    it = { id, type: 'text', x: b.x, y: b.y + b.h + 12, w: 8, h: 25, text: v.slice(0, 20000), stroke: k.color || wb.ink, fs: Math.max(12, Math.min(96, Math.round(b.h / lines * 0.6))), z, author: wb.me.cid };
+    wbMeasureText(it);
+  }
+  if (!wb.inkRead) return;
+  wbItems()[id] = it; wb.sel = new Set([id]);
+  wbCommit({ [id]: null });
+  wbInkClose(); wbRenderStyle(); wbDraw();
+  toast(t('wbInkDone'));
+}
+$('wbInkDlg').addEventListener('mousedown', e => { if (e.target === $('wbInkDlg')) wbInkClose(); });
+document.addEventListener('keydown', e => {   // on the page, so the keys work wherever the focus is while it is open
+  if ($('wbInkDlg').hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wbInkClose(); }
+  else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); wbInkInsert(); }
+}, true);
+$('wbInkDlg').addEventListener('input', e => {
+  const k = wb.inkRead; if (!k) return;
+  if (e.target.id === 'wbInkText') { k.value = e.target.value; const c = $('wbInkTex'), I = wbInk(); if (c && I) c.textContent = I.toTex(k.value); }
+  if (e.target.id === 'wbInkLearn') k.learn = e.target.checked;
+});
+$('wbInkDlg').addEventListener('click', e => {
+  const k = wb.inkRead, I = wbInk(); if (!k || !I) return;
+  const m = e.target.closest('[data-wb-ink-mode]'), alt = e.target.closest('[data-wb-ink-alt]'), b = e.target.closest('[data-wb-ink]');
+  if (m && m.dataset.wbInkMode !== k.mode) {
+    k.mode = m.dataset.wbInkMode;
+    if (!k.engine && k.value === k.reading.text) { k.reading = I.read(k.strokes, { learned: wbInkLearned(), mode: k.mode }); k.value = k.reading.text; }
+    wbInkRender();
+  } else if (alt) { k.value = alt.dataset.wbInkAlt; wbInkRender(); }
+  else if (b) {
+    const a = b.dataset.wbInk;
+    if (a === 'cancel') wbInkClose();
+    else if (a === 'insert') wbInkInsert();
+    else if (a === 'engine') wbInkEngine();
+    else if (a === 'forget' && confirm(t('wbInkForgetQ'))) { try { localStorage.removeItem(WB_INK_STORE); } catch (e2) { } k.reading = I.read(k.strokes, { mode: k.mode }); k.value = k.reading.text; wbInkRender(); toast(t('wbInkForgotten')); }
+  }
+});
 // Hidden from guests: the host still sees the item (faded); guests never get it (see wbForGuests).
 function wbToggleHidden() {
   if (wbGuest()) return;
@@ -7807,6 +7929,7 @@ function wbRenderStyle() {
     if (editable) acts.push(['front', '⤒', t('wbFront')], ['back', '⤓', t('wbBack')], ['dup', '⧉', t('wbDuplicate')]);
     if (!wbGuest()) acts.push(['lock', sel.some(i => i.locked) ? '🔓' : '🔒', t(sel.some(i => i.locked) ? 'wbUnlock' : 'wbLock')]);
     if (!wbGuest()) { const h = sel.every(i => i.hidden); acts.push(['hide', h ? '👁' : '🙈', t(h ? 'wbUnhide' : 'wbHide')]); }
+    if (sel.every(i => i.type === 'stroke') && wbCanCreate('text') && wbInk()) acts.unshift(['read', '✍', t('wbInkBtn')]);
     if (editable) acts.push(['del', '🗑', t('delete')]);
     if (acts.length) parts.push(acts.map(([k, icon, label]) => `<button type="button" class="btn sm ghost" data-wb-style="${k}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`).join(''));
   }
@@ -7828,6 +7951,7 @@ $('wbStyle').addEventListener('click', e => {
   else if (k === 'dup') wbPaste([...wb.sel].map(id => wbItems()[id]).filter(Boolean));
   else if (k === 'lock') wbToggleLock();
   else if (k === 'hide') wbToggleHidden();
+  else if (k === 'read') wbInkOpen();
   else if (k === 'del') wbDelete([...wb.sel]);
   wbSavePrefs(); wbRenderStyle(); wbDraw();
 });

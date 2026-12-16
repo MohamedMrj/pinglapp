@@ -118,6 +118,7 @@ The **Whiteboard** tab is an endless canvas you can use alone or with others.
 What the host controls (in the Share window):
 - **Roles:** people join as an editor, a contributor (adds things, changes only their own), a viewer (looks, points and votes) or watch-only. You can change one person's role at any time, or remove someone from the board.
 - **Quick set-ups:** Workshop (everyone edits), Classroom (waiting room, students change only their own items, no pictures) and Presentation (everyone follows your view and can vote).
+- **Read handwriting:** select pen strokes and click ✍ to turn them into text or a formula, offline. The handwriting stays; you confirm (and can correct) the result first, and corrections can teach it your handwriting, kept only on your device.
 - **Hide from guests:** select items and click 🙈. You still see them, faded; guests' browsers never receive them, until you show them again.
 - Whether guests may move and delete other people's items, add pictures, use the laser pointer, and download the board.
 - **Waiting room:** you let each person in.

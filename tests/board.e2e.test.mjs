@@ -9,6 +9,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { chromium } from 'playwright-core';
+import { GLYPHS } from '../src/ink/recognize.mjs';
 
 const ROOT = process.env.PING_ROOT || fileURLToPath(new URL('..', import.meta.url));   // PING_ROOT: test a build (dist/pwa) instead
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
@@ -507,6 +508,84 @@ test('closing while a board write is still under way keeps the change too', asyn
   await h.reload(); await h.click('.tabs [data-tab="board"]');
   await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length);
   assert.deepEqual((await items(h)).map(i => i.text), ['In flight']);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+// ---- handwriting: strokes drawn from the recogniser's own glyph shapes, placed on the board like pen strokes
+
+const inkLine = (text, x = 200, y = 200, s = 0.5) => {
+  const out = [];
+  for (const ch of text) {
+    const g = GLYPHS.find(e => e[0] === ch)[2], xs = g.flat().map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    out.push(...g.map(st => st.map(([a, b]) => [x + (a - x0) * s, y + b * s])));
+    x += (x1 - x0) * s + 8;
+  }
+  return out;
+};
+const putInk = (page, strokes) => page.evaluate(strokes => {
+  const ids = strokes.map((pts, i) => { const id = 'ink' + i + '-' + Math.random().toString(36).slice(2, 7); wb.board.items[id] = { id, type: 'stroke', pts, stroke: '#1e1e1e', sw: 3, z: i + 1, author: wb.me.cid }; return id; });
+  wbChanged(); wb.sel = new Set(ids); wbRenderStyle(); return ids;
+}, strokes);
+
+test('handwriting: selected strokes read as a formula; the handwriting stays; one undo takes the result back', async () => {
+  const s = await session(), h = s.host;
+  const ids = await putInk(h, inkLine('2+3=5'));
+  await h.click('[data-wb-style="read"]');
+  await h.waitForSelector('#wbInkText');
+  assert.equal(await h.inputValue('#wbInkText'), '2+3=5');
+  assert.equal(await h.getAttribute('[data-wb-ink-mode="math"]', 'aria-pressed'), 'true', 'digits and operators: a formula');
+  assert.equal(await h.textContent('#wbInkTex'), '2+3=5');
+  await h.click('[data-wb-ink="insert"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.kind === 'math.formula'));
+  const f = await h.evaluate(() => Object.values(wb.board.items).find(i => i.kind === 'math.formula'));
+  assert.equal(f.data.tex, '2+3=5');
+  assert.equal(await h.evaluate(ids => ids.every(id => wb.board.items[id]), ids), true, 'the handwriting is kept');
+  assert.ok(await h.isHidden('#wbInkDlg'));
+  await h.keyboard.press('Control+z');
+  assert.equal(await h.evaluate(() => Object.values(wb.board.items).some(i => i.kind === 'math.formula')), false);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('handwriting: text with a correction that teaches it this person\'s handwriting; forgetting works', async () => {
+  const s = await session(), h = s.host;
+  const odd = [[[400, 300], [400, 330], [430, 330], [430, 300], [430, 350]]];   // an unusual "4"
+  await putInk(h, odd);
+  await h.click('[data-wb-style="read"]'); await h.waitForSelector('#wbInkText');
+  assert.notEqual(await h.inputValue('#wbInkText'), '4');
+  await h.fill('#wbInkText', '4'); await h.check('#wbInkLearn');
+  await h.click('[data-wb-ink-mode="text"]');
+  await h.click('[data-wb-ink="insert"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.type === 'text' && i.text === '4'));
+  assert.equal(await h.evaluate(() => JSON.parse(localStorage.getItem('ping.inkLearned')).length), 1);
+  // the same shape again, elsewhere and a little bigger: now it reads 4
+  await putInk(h, odd.map(st => st.map(([x, y]) => [x * 1.2 + 100, y * 1.1 + 200])));
+  await h.click('[data-wb-style="read"]'); await h.waitForSelector('#wbInkText');
+  assert.equal(await h.inputValue('#wbInkText'), '4');
+  await h.click('[data-wb-ink="forget"]');
+  assert.equal(await h.evaluate(() => localStorage.getItem('ping.inkLearned')), null);
+  await h.keyboard.press('Escape');
+  assert.ok(await h.isHidden('#wbInkDlg'));
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('handwriting: the browser\'s own recogniser is offered for text where there is one', async () => {
+  const s = await session(), h = s.host;
+  await h.evaluate(() => {
+    window.HandwritingStroke = class { constructor() { this.pts = []; } addPoint(p) { this.pts.push(p); } };
+    navigator.queryHandwritingRecognizer = async q => (q.languages[0] === 'en' ? {} : null);
+    navigator.createHandwritingRecognizer = async () => ({ finish() { }, startDrawing: () => { const st = []; return { addStroke: x => st.push(x), clear() { }, getPrediction: async () => (st.length && st.every(x => x.pts.every(p => Number.isFinite(p.t))) ? [{ text: 'hej då' }, { text: 'hej do' }] : []) }; } });
+  });
+  await putInk(h, inkLine('hej'));
+  await h.click('[data-wb-style="read"]'); await h.waitForSelector('#wbInkText');
+  await h.click('[data-wb-ink-mode="text"]');
+  await h.click('[data-wb-ink="engine"]');
+  await h.waitForFunction(() => document.getElementById('wbInkText').value === 'hej då');
+  assert.ok(await h.isVisible('[data-wb-ink-alt="hej do"]'));
+  await h.click('[data-wb-ink="insert"]');
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.type === 'text' && i.text === 'hej då'));
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

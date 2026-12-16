@@ -254,6 +254,29 @@ A live board exists only in the host's browser, so the host enforces every rule:
 - Vote buttons: a kind's button field with `vote: true` (the poll's answers and "Undo my vote") may be pressed by anyone who may vote. Other buttons need the right to change the item.
 - Hidden items (`hidden: true`, host only): drawn faded for the host. `wbForGuests` filters every message the host sends: a hidden item goes out as a deletion, and is left out of `welcome` and `fix`. Guests can't hide, lock or touch hidden items.
 
+## Handwriting recognition (M16, `src/ink/recognize.mjs`, in `packs/core.js`)
+
+Select pen strokes and click ✍ (Read handwriting). A dialog shows what it says, as text or as a formula, and you can
+correct it before anything is inserted. The handwriting stays on the board; the text or formula goes below it, as
+one undo step.
+
+- **The app's own recogniser** works offline in every browser. Each character is matched as a cloud of points
+  (the published $P method, implemented here), so stroke order and direction don't matter. Dots and rings (i, j, !, ?,
+  ä, ö, å) are matched apart from the body of the character. Built-in templates cover digits, a-z, å ä ö and
+  `+ - = ( ) < > / √ ? !`; a small mark on the line is a full stop, or a multiplication dot in maths.
+- **Layout:** lines from top to bottom, spaces between words, exponents (smaller and raised), and fractions (a long
+  bar with something above and below). The reading is plain text (`x^2`, `(1)/(2)`); `toTex` turns it into TeX
+  for the formula object.
+- **Learning:** tick "Learn my handwriting from this" when you correct a reading. Each written character is then kept
+  as a template of your own, which wins over the built-in ones. This needs one character for each written character.
+  The templates are kept only on this device (`localStorage` `ping.inkLearned`, at most 400), and "Forget my
+  handwriting" removes them.
+- **The browser's own recogniser** (the Handwriting Recognition API) is offered for text where the browser has one
+  (some Chrome and Android devices). Whether it works offline depends on the browser.
+- Measured on distorted samples of every glyph (scaled, slanted, wobbly, any stroke order): about 96 % right first
+  time and 99 % within the top three (`tests/ink.recognize.test.mjs` requires over 93 % and 97 %). Real handwriting
+  varies more, which is what learning is for.
+
 ## Not done yet (see ROADMAP.md)
 
-Handwriting recognition (M16), optional AI (skipped for now).
+Optional AI (skipped for now).
