@@ -30,7 +30,7 @@ Pinglapp is a Swedish/English PWA for reminders, notes and a whiteboard ("Tavla"
 
 ## Next steps (owner must choose)
 
-The owner asked whether the branch is ready to merge to `main` (merging deploys to production through GitHub Pages). The answer given: after the bug hunt (now done), it still needs a hand test on real devices before merging:
+The owner asked whether the branch is ready to merge to `main` (merging deploys to production through GitHub Pages). The answer given: after the bug hunt (now done), I recommended a hand test on real devices before merging. **Decision (owner, 2026-12-16): skip it for now and test these live in production after the merge:**
 - live sharing with real PeerJS between two networks, one of them a phone (every browser test uses the local stand-in);
 - an account syncing a board that holds pack objects;
 - the privacy page change (jsDelivr removed) going live together with `vendor/`.
