@@ -234,6 +234,26 @@ cleaned by `registry.cleanPrefs` (max 40 pinned, 80 hidden, 12 workspaces). Regi
 - Outcomes are marked with patterns, e.g. `Röd Röd; Blå Blå` or `Krona *` (`*` matches any branch). The marked paths are highlighted and their probability is added up as P(name).
 - Results can be shown as fractions, decimals or percentages, with "≈" when rounded. The card grows with the number of outcomes.
 
+## Roles in a shared board (M15)
+
+A live board exists only in the host's browser, so the host enforces every rule: guests' changes are checked by
+`Board.accept` before they are applied and passed on.
+
+| Role | Draw / add | Change others' items | Pictures | Laser | Vote (dots, poll) |
+|---|---|---|---|---|---|
+| Editor | yes | yes | yes | yes | yes |
+| Contributor | yes | no (only their own) | yes | yes | yes |
+| Viewer | no | no | no | yes | yes |
+| Watch only | no | no | no | no | no |
+
+- The board's switches (others' items, pictures, laser) are ceilings for every role.
+- `perms.role` is the role newcomers get. Boards from before roles have none: `edit: 'all'` means editor, anything else viewer. `perms.edit` is still written, for guest apps from before roles.
+- A person's own role (`wb.roles`, by client id) lasts for the session.
+- Guests get `caps` (`Board.caps(role, perms)`) and `role` in `welcome` and `perms`, and a copy of the switches already narrowed to their role, so older guest apps behave too.
+- Quick set-ups (`WB_PRESETS`): Workshop, Classroom, Presentation. They set the newcomers' role and the switches, and keep people's own roles.
+- Vote buttons: a kind's button field with `vote: true` (the poll's answers and "Undo my vote") may be pressed by anyone who may vote. Other buttons need the right to change the item.
+- Hidden items (`hidden: true`, host only): drawn faded for the host. `wbForGuests` filters every message the host sends: a hidden item goes out as a deletion, and is left out of `welcome` and `fix`. Guests can't hide, lock or touch hidden items.
+
 ## Not done yet (see ROADMAP.md)
 
-Roles and capabilities with server-side enforcement, handwriting recognition, optional AI.
+Handwriting recognition (M16), optional AI (skipped for now).

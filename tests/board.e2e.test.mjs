@@ -247,7 +247,7 @@ test('view-only guests can look, but nothing they try changes the board, not eve
   await h.waitForTimeout(300);
   assert.deepEqual((await items(h)).map(i => i.text), ['Host note']);
   // the host lets this person edit: now it works
-  await h.click('#wbShareBtn'); await h.click('[data-wb-share="toggle"]'); await h.click('[data-wb-share="close"]');
+  await h.click('#wbShareBtn'); await h.selectOption('[data-wb-role]', 'editor'); await h.click('[data-wb-share="close"]');
   await g.waitForFunction(() => wb.me.canEdit);
   await g.keyboard.press('r'); await drag(g, [[100, 100], [200, 180]]);
   await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.type === 'rect'));
@@ -429,6 +429,84 @@ test('PeerJS and supabase-js come from this site, checked by their integrity has
     })), 'function');
   } else assert.ok(await h.evaluate(() => !!document.querySelector('script[type="text/ping-lib"][data-lib="peerjs"]')), 'the portable file embeds PeerJS');
   assert.deepEqual(elsewhere, []);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('roles: a contributor changes only their own items; hidden items never reach guests; the host changes roles live', async () => {
+  const s = await session(), h = s.host;
+  await h.evaluate(() => {
+    wb.board.items.hn = { id: 'hn', type: 'sticky', x: 300, y: 200, w: 160, h: 160, z: 1, text: 'Host note', fill: '#fff3a3', author: wb.me.cid };
+    wb.board.items.ans = { id: 'ans', type: 'sticky', x: 600, y: 200, w: 160, h: 160, z: 2, text: 'Answer 42', fill: '#fff3a3', author: wb.me.cid, hidden: true };
+    wbChanged();
+  });
+  const room = await share(h, { role: 'contributor' });
+  const g = await joinAs(s, room);
+  assert.deepEqual((await items(g)).map(i => i.text), ['Host note'], 'the hidden note is not on the guest\'s board');
+  assert.ok(!(await g.evaluate(() => JSON.stringify(wb.board))).includes('Answer 42'));
+  assert.match(await g.textContent('#wbBanner'), /Your own items only/);
+  assert.equal(await g.evaluate(() => wbEditable(wb.board.items.hn)), false);
+  // forged changes: moving the host's note, and touching the hidden one
+  await g.evaluate(() => wb.net.send({ k: 'ops', ops: [{ t: 'put', item: Object.assign({}, wb.board.items.hn, { x: 0 }) }, { t: 'put', item: { id: 'ans', type: 'sticky', x: 0, y: 0, w: 9, h: 9, text: 'x' } }] }));
+  await h.waitForTimeout(300);
+  assert.deepEqual(await h.evaluate(() => [wb.board.items.hn.x, wb.board.items.ans.text]), [300, 'Answer 42']);
+  assert.ok(!(await g.evaluate(() => JSON.stringify(wb.board))).includes('Answer 42'), 'the correction does not reveal it');
+  // the contributor's own rectangle arrives
+  await g.keyboard.press('r'); await drag(g, [[100, 400], [200, 480]]);
+  await h.waitForFunction(() => Object.values(wb.board.items).some(i => i.type === 'rect'));
+  // the host shows the note, then hides it again
+  await h.evaluate(() => { wb.sel = new Set(['ans']); wbToggleHidden(); });
+  await g.waitForFunction(() => wb.board.items.ans && wb.board.items.ans.text === 'Answer 42' && !wb.board.items.ans.hidden);
+  await h.evaluate(() => { wb.sel = new Set(['ans']); wbToggleHidden(); });
+  await g.waitForFunction(() => !wb.board.items.ans);
+  // the host makes the guest watch-only: no drawing, no laser, no voting
+  await h.click('#wbShareBtn'); await h.selectOption('[data-wb-role]', 'watcher'); await h.click('[data-wb-share="close"]');
+  await g.waitForFunction(() => wb.me.role === 'watcher');
+  assert.equal(await g.isDisabled('[data-wb-tool="pen"]'), true);
+  assert.deepEqual(await g.evaluate(() => [wbMyCaps().laser, wbMyCaps().vote]), [false, false]);
+  assert.match(await g.textContent('#wbBanner'), /Watch only/);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('roles: a viewer can vote in a poll but nothing else on it; quick set-ups change everyone\'s role', async () => {
+  const s = await session(), h = s.host;
+  await h.evaluate(async () => { await wbLoadPack('meet'); const it = wbPacks().create('meet.poll', 400, 300, 'poll1'); wb.board.items[it.id] = it; wbChanged(); });
+  const room = await share(h, { edit: 'none' });
+  const g = await joinAs(s, room);
+  assert.equal(await g.evaluate(() => wb.me.role), 'viewer');
+  await g.evaluate(async () => { await wbLoadPack('meet'); wb.sel = new Set(['poll1']); wbRenderStyle(); });
+  await g.waitForSelector('[data-wb-fbtn="b4"]');
+  assert.deepEqual(await g.$$eval('#wbStyle [data-wb-fbtn], #wbStyle [data-wb-field]', els => els.map(e => e.dataset.wbFbtn || e.dataset.wbField)),
+    ['b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'undo'], 'only the vote buttons: no question, kind or Clear');
+  await g.click('[data-wb-fbtn="b4"]');
+  await h.waitForFunction(() => wb.board.items.poll1.data.counts[4] === 1);
+  await g.evaluate(() => wb.net.send({ k: 'press', id: 'poll1', key: 'reset' }));   // forged: a viewer can't clear the poll
+  await h.waitForTimeout(300);
+  assert.equal(await h.evaluate(() => wb.board.items.poll1.data.counts[4]), 1);
+  // quick set-ups
+  await h.click('#wbShareBtn');
+  await h.click('[data-wb-preset="workshop"]');
+  await g.waitForFunction(() => wb.me.role === 'editor');
+  assert.equal(await h.getAttribute('[data-wb-preset="workshop"]', 'aria-pressed'), 'true');
+  await h.click('[data-wb-preset="presentation"]');
+  await g.waitForFunction(() => wb.me.role === 'viewer' && wb.perms.follow);
+  assert.equal(await h.getAttribute('[data-wb-preset="presentation"]', 'aria-pressed'), 'true');
+  assert.equal(await h.evaluate(() => wb.board.perms.edit), 'none', 'kept for guest apps from before roles');
+  await h.click('[data-wb-share="close"]');
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test('closing while a board write is still under way keeps the change too', async () => {
+  const s = await session(), h = s.host;
+  await h.evaluate(() => { kv.set = () => new Promise(() => { }); });          // the write starts but never finishes
+  await h.evaluate(() => { wb.board.items.n1 = { id: 'n1', type: 'sticky', x: 0, y: 0, w: 160, h: 160, text: 'In flight', fill: '#fff3a3' }; wbChanged(); wbSaveNow(); });
+  assert.deepEqual(await h.evaluate(() => [!!wb.saveTimer, wb.saving]), [false, 1]);
+  await h.evaluate(() => dispatchEvent(new Event('pagehide')));
+  await h.reload(); await h.click('.tabs [data-tab="board"]');
+  await h.waitForFunction(() => wb.board && Object.keys(wb.board.items).length);
+  assert.deepEqual((await items(h)).map(i => i.text), ['In flight']);
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

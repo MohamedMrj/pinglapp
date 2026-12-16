@@ -16,9 +16,10 @@ State as of 2026-12-16. Read this first, then `docs/ROADMAP.md` (decisions, mile
 | M11 | `7c9fbc2` | `wb-m11-construct` | Text-based geometry with draggable points |
 | M12 | `7a8576b` | `wb-m12-stats` | Statistics card: measures, box plot, histogram, bars, dots |
 | M13 | `710de21` | `wb-m13-tree` | Probability trees with exact products and marked events |
-| M14 | see `git log` | `wb-m14-bughunt` | Bug hunt: board journal on close, host-counted poll votes, vendored libraries |
+| M14 | `46ae2c5` | `wb-m14-bughunt` | Bug hunt: board journal on close, host-counted poll votes, vendored libraries |
+| M15 | see `git log` | `wb-m15-roles` | Roles enforced by the host (editor, contributor, viewer, watch only), quick set-ups, items hidden from guests |
 
-The last full build-test was green: 755 unit tests, 170 portable E2E, 172 minified E2E (M14).
+The last full build-test was green: 757 unit tests, 173 portable E2E, 175 minified E2E (M15).
 
 ## What the app is
 
@@ -37,8 +38,9 @@ The owner asked whether the branch is ready to merge to `main` (merging deploys 
 
 `main` has no commits of its own, so the merge is a fast-forward. The owner merges and pushes.
 
-1. **Roles and capabilities** (owner/editor/viewer, enforced server-side). This changes the Supabase database. **Explicit owner approval is required, plus a backup and tests on a copy, before touching production.** Preserve RLS and keep service-role keys out of the client.
-2. More maths tools, if the owner wants them.
+1. **M16: handwriting recognition** (the owner chose this next; AI is skipped). Decision: the app's own small offline recogniser (it can learn the user's handwriting, stored on the device), plus the browser's own engine where one exists. Strokes are always kept, and nothing changes until the user confirms.
+2. Roles are done (M15), enforced by the host with no database change: the owner chose this because live boards never reach Supabase.
+3. More maths tools, if the owner wants them.
 3. Cloudflare Turnstile is still loaded from Cloudflare: it can't be pinned or vendored. It is a service, not a CDN copy of a library.
 4. Smaller open points:
    - confirm with the owner that the app's own TeX engine is used instead of KaTeX;

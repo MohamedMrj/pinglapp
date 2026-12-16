@@ -111,6 +111,7 @@ const actionsKind = {
 // ---------------------------------------------------------------- poll
 // Fist of five (0-5 fingers), yes/no/unsure, or a 1-5 scale. Everyone with edit rights can click; the counts are stored on the board.
 // In a shared board the host counts every click (a guest's click is done on the host's copy), so no vote is lost.
+// The vote buttons are marked vote: true, so viewers, who may vote but not edit, can press them (and only them).
 // lastBy remembers each person's last vote, so "Undo my vote" takes back your own vote, not whoever voted last.
 export const POLL = {
   fist: { n: 6, labels: ['✊ 0', '☝ 1', '✌ 2', '3', '4', '🖐 5'] },
@@ -121,7 +122,7 @@ const pollLabels = (mode, l) => { const p = POLL[mode] || POLL.fist; return Arra
 const MAX_VOTES = 9999, MAX_VOTERS = 200;
 const voteFields = [];
 for (const mode of Object.keys(POLL)) for (let i = 0; i < POLL[mode].n; i++) {
-  voteFields.push({ row: 1, key: 'b' + i, type: 'button', when: { mode: [mode] }, label: L(pollLabels(mode, 'en')[i], pollLabels(mode, 'sv')[i]) });
+  voteFields.push({ row: 1, key: 'b' + i, type: 'button', vote: true, when: { mode: [mode] }, label: L(pollLabels(mode, 'en')[i], pollLabels(mode, 'sv')[i]) });
 }
 const pollKind = {
   id: 'meet.poll', pack: 'meet', version: 1, label: L('Quick poll', 'Snabbomröstning'),
@@ -131,7 +132,7 @@ const pollKind = {
     { row: 0, key: 'mode', type: 'select', options: Object.keys(POLL), labels: { en: { fist: 'Fist of five', yesno: 'Yes / no', scale: 'Scale 1-5' }, sv: { fist: 'Fem fingrar', yesno: 'Ja / nej', scale: 'Skala 1-5' } }, label: L('Kind', 'Typ') },
     { row: 0, key: 'hide', type: 'bool', label: L('Hide results', 'Dölj resultat') },
     ...voteFields,
-    { row: 1, key: 'undo', type: 'button', label: L('Undo my vote', 'Ångra min röst') },
+    { row: 1, key: 'undo', type: 'button', vote: true, label: L('Undo my vote', 'Ångra min röst') },
     { row: 1, key: 'reset', type: 'button', label: L('Clear', 'Nollställ') },
   ],
   validate: d => (d.question == null || str(d.question, 140)) && (d.mode == null || d.mode in POLL) && bool(d.hide) &&

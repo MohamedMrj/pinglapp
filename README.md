@@ -116,7 +116,9 @@ The **Whiteboard** tab is an endless canvas you can use alone or with others.
 3. Everyone sees everything live: drawing as it's drawn, notes as they're typed, items as they're dragged, and everyone's mouse pointer with their name.
 
 What the host controls (in the Share window):
-- **Who can edit:** everyone who joins, only the people you allow, or nobody (view only). You can also change it per person, or remove someone from the board.
+- **Roles:** people join as an editor, a contributor (adds things, changes only their own), a viewer (looks, points and votes) or watch-only. You can change one person's role at any time, or remove someone from the board.
+- **Quick set-ups:** Workshop (everyone edits), Classroom (waiting room, students change only their own items, no pictures) and Presentation (everyone follows your view and can vote).
+- **Hide from guests:** select items and click 🙈. You still see them, faded; guests' browsers never receive them, until you show them again.
 - Whether guests may move and delete other people's items, add pictures, use the laser pointer, and download the board.
 - **Waiting room:** you let each person in.
 - **Everyone follows my view:** you lead the session. **Bring everyone to me** does it once.

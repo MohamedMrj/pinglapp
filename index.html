@@ -2879,6 +2879,21 @@ const Board = (() => {
   const hasText = it => !!it && (SHAPES.has(it.type) || it.type === 'sticky' || it.type === 'text');
   const rid = (n = 16) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => (b % 36).toString(36)).join(''); };
   const defaultPerms = () => ({ edit: 'all', editOthers: true, images: true, approve: false, follow: false, laser: true, export: true });
+  // Roles for the people in a shared board. The board's switches (perms) are ceilings: "no pictures" holds for every
+  // role. Boards from before roles have no perms.role: then edit 'all' means editor, anything else viewer.
+  const ROLES = ['editor', 'contributor', 'viewer', 'watcher'];
+  const ROLE_CAPS = {
+    editor: { draw: true, add: true, others: true, images: true, laser: true, vote: true },
+    contributor: { draw: true, add: true, others: false, images: true, laser: true, vote: true },   // only their own items
+    viewer: { draw: false, add: false, others: false, images: false, laser: true, vote: true },     // looks, points, votes
+    watcher: { draw: false, add: false, others: false, images: false, laser: false, vote: false },  // only looks
+  };
+  const defaultRole = perms => (perms && ROLES.includes(perms.role) ? perms.role : perms && perms.edit === 'all' ? 'editor' : 'viewer');
+  function caps(role, perms = {}) {
+    const r = ROLE_CAPS[role] || ROLE_CAPS.viewer;
+    return { draw: r.draw, add: r.add, others: r.others && perms.editOthers !== false, images: r.images && perms.images !== false, laser: r.laser && perms.laser !== false, vote: r.vote };
+  }
+  const canChange = c => !!(c && (c.draw || c.add));
   const newBoard = (title = '', now = Date.now()) => ({ id: rid(), title, created: now, modified: now, items: {}, perms: defaultPerms(), room: null, theme: 'general', packs: [] });
   const clone = x => x == null ? x : JSON.parse(JSON.stringify(x));
 
@@ -2912,8 +2927,9 @@ const Board = (() => {
     if (it.type === 'image') return typeof it.src === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(it.src) && it.src.length < 2.2e6;
     return true;
   }
-  // The host checks every op from a guest. who = { cid, host, canEdit }. Returns the op to apply (author, votes and
-  // lock always kept from the host's copy) or null when it isn't allowed.
+  // The host checks every op from a guest. who = { cid, host, caps } (or canEdit, from before roles). Returns the op to
+  // apply (author, votes and lock always kept from the host's copy) or null when it isn't allowed. Items hidden from
+  // guests can't be touched by them (they never get them), and a guest can't hide or lock anything.
   function accept(board, op, who, perms = board.perms) {
     if (!op || (op.t !== 'put' && op.t !== 'del')) return null;
     const id = op.t === 'put' ? op.item && op.item.id : op.id;
@@ -2921,16 +2937,18 @@ const Board = (() => {
     const cur = board.items[id];
     if (op.t === 'put' && !validItem(op.item)) return null;
     if (who.host) return op;
-    if (!who.canEdit) return null;
-    if (cur && cur.locked) return null;
-    if (cur && !perms.editOthers && cur.author !== who.cid) return null;
+    const c = who.caps || caps(who.canEdit ? 'editor' : 'viewer', perms);
+    if (!canChange(c)) return null;
+    if (cur && (cur.locked || cur.hidden)) return null;
+    if (cur && !c.others && cur.author !== who.cid) return null;
     if (op.t === 'del') return op;
     const it = Object.assign({}, op.item);
     if (cur && cur.type !== it.type) return null;
-    if (it.type === 'image' && !perms.images && (!cur || cur.src !== it.src)) return null;
+    if (!cur && !(it.type === 'stroke' ? c.draw : c.add)) return null;
+    if (it.type === 'image' && !c.images && (!cur || cur.src !== it.src)) return null;
     if (cur) { it.author = cur.author; if (cur.votes) it.votes = cur.votes; else delete it.votes; }
     else { it.author = who.cid; delete it.votes; }
-    delete it.locked;
+    delete it.locked; delete it.hidden;
     return { t: 'put', item: it };
   }
   function apply(board, ops) {
@@ -3134,7 +3152,7 @@ const Board = (() => {
   const tally = items => Object.values(items).filter(i => i.type === 'sticky').map(i => ({ id: i.id, n: Object.values(i.votes || {}).reduce((a, b) => a + b, 0) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n);
   const votesBy = (items, cid) => Object.values(items).reduce((s, i) => s + ((i.votes || {})[cid] || 0), 0);
 
-  return { TYPES, SHAPES, isBox, isLine, hasText, rid, defaultPerms, newBoard, clone, validItem, accept, apply, inverse,
+  return { TYPES, SHAPES, isBox, isLine, hasText, rid, defaultPerms, ROLES, defaultRole, caps, canChange, newBoard, clone, validItem, accept, apply, inverse,
     dist, distSeg, center, edgePoint, ends, bounds, unionBounds, hit, moveItem, scaleItem, rdp, recognize,
     children, parentOf, branch, template, tally, votesBy };
 })();
@@ -6402,6 +6420,13 @@ const WB_T = {
     wbBannerView: 'View only', wbBannerLed: 'The host is leading the view', wbBannerVote: (l, n) => `Dot voting: ${l} of ${n} votes left · click a note to vote, Alt-click to take back`,
     wbYou: '(you)', wbViewer: 'view only', wbEditor: 'can edit',
     wbPermsH: 'What guests can do', wbPermEdit: 'Who can edit', wbEditAll: 'Everyone who joins', wbEditAllowed: 'Only people I allow', wbEditNone: 'Nobody (view only)',
+    wbPermRole: 'People who join are', wbRoleOf: x => `Role of ${x}`, wbRoleEditor: 'Editor', wbRoleContributor: 'Contributor (own items only)', wbRoleViewer: 'Viewer (looks, points, votes)', wbRoleWatcher: 'Watch only',
+    wbRolesHint: 'Change one person’s role in the list of people, or by clicking their picture. The switches below hold for everyone.',
+    wbPresetsH: 'Quick set-up', wbPreset_workshop: 'Workshop', wbPreset_classroom: 'Classroom', wbPreset_presentation: 'Presentation',
+    wbPreset_workshopHint: 'Everyone edits everything, adds pictures and points', wbPreset_classroomHint: 'Waiting room; students add and change only their own items, no pictures', wbPreset_presentationHint: 'Everyone follows your view and can vote, nobody edits',
+    wbWelcomeOwn: 'You’re in! You can add things and change your own.', wbWelcomeWatch: 'You’re in, to watch.', wbNowRole: x => `The host changed your role: ${x}.`,
+    wbBannerOwn: 'Your own items only', wbBannerWatch: 'Watch only',
+    wbHide: 'Hide from guests', wbUnhide: 'Show to guests', wbHiddenDone: n => n === 1 ? 'Hidden from guests. You still see it, faded.' : `${n} items hidden from guests. You still see them, faded.`, wbShownDone: n => n === 1 ? 'Guests see it again.' : `Guests see the ${n} items again.`,
     wbPermOthers: 'Guests can move and delete other people’s items (otherwise only their own)', wbPermImages: 'Guests can add pictures', wbPermLaser: 'Guests can use the laser pointer',
     wbPermExport: 'Guests can download the board', wbPermApprove: 'Ask me before someone joins (waiting room)', wbPermFollow: 'Everyone follows my view (I lead)',
     wbLiveNow: n => n === 1 ? 'Live: 1 person has joined' : `Live: ${n} people have joined`, wbLink: 'Link to the board',
@@ -6460,6 +6485,13 @@ const WB_T = {
     wbBannerView: 'Bara läsa', wbBannerLed: 'Värden leder vyn', wbBannerVote: (l, n) => `Prickröstning: ${l} av ${n} röster kvar · klicka på en lapp för att rösta, Alt-klicka för att ta tillbaka`,
     wbYou: '(du)', wbViewer: 'bara läsa', wbEditor: 'kan redigera',
     wbPermsH: 'Vad gäster får göra', wbPermEdit: 'Vem får redigera', wbEditAll: 'Alla som går med', wbEditAllowed: 'Bara de jag tillåter', wbEditNone: 'Ingen (bara läsa)',
+    wbPermRole: 'De som går med är', wbRoleOf: x => `Roll för ${x}`, wbRoleEditor: 'Redigerare', wbRoleContributor: 'Bidragsgivare (bara egna saker)', wbRoleViewer: 'Åskådare (tittar, pekar, röstar)', wbRoleWatcher: 'Bara titta',
+    wbRolesHint: 'Ändra en persons roll i listan över deltagare, eller genom att klicka på deras bild. Inställningarna nedan gäller alla.',
+    wbPresetsH: 'Snabbval', wbPreset_workshop: 'Workshop', wbPreset_classroom: 'Klassrum', wbPreset_presentation: 'Presentation',
+    wbPreset_workshopHint: 'Alla redigerar allt, lägger till bilder och pekar', wbPreset_classroomHint: 'Väntrum; elever lägger till och ändrar bara sina egna saker, inga bilder', wbPreset_presentationHint: 'Alla följer din vy och kan rösta, ingen redigerar',
+    wbWelcomeOwn: 'Du är med! Du kan lägga till saker och ändra dina egna.', wbWelcomeWatch: 'Du är med och tittar.', wbNowRole: x => `Värden ändrade din roll: ${x}.`,
+    wbBannerOwn: 'Bara dina egna saker', wbBannerWatch: 'Bara titta',
+    wbHide: 'Dölj för gäster', wbUnhide: 'Visa för gäster', wbHiddenDone: n => n === 1 ? 'Dold för gäster. Du ser den fortfarande, blekt.' : `${n} saker dolda för gäster. Du ser dem fortfarande, blekt.`, wbShownDone: n => n === 1 ? 'Gästerna ser den igen.' : `Gästerna ser de ${n} sakerna igen.`,
     wbPermOthers: 'Gäster får flytta och ta bort andras saker (annars bara sina egna)', wbPermImages: 'Gäster får lägga till bilder', wbPermLaser: 'Gäster får använda laserpekaren',
     wbPermExport: 'Gäster får ladda ner tavlan', wbPermApprove: 'Fråga mig innan någon går med (väntrum)', wbPermFollow: 'Alla följer min vy (jag leder)',
     wbLiveNow: n => n === 1 ? 'Live: 1 person har gått med' : `Live: ${n} personer har gått med`, wbLink: 'Länk till tavlan',
@@ -6500,7 +6532,7 @@ const wb = {
   sel: new Set(), act: null, editing: null, undo: [], redo: [], clip: null, clipMark: '', erasing: new Set(), snap: null,
   pointers: new Map(), space: false, penMode: false, pensDown: new Set(), ignored: new Set(),
   role: 'local', net: null, room: null, me: { cid: wbLocalCid, name: '', color: WB_PEOPLE[0], canEdit: true, pid: 'host' },
-  perms: Board.defaultPerms(), people: new Map(), guests: [], admitted: new Set(), banned: new Set(), granted: new Set(), revoked: new Set(), colorN: 0,
+  perms: Board.defaultPerms(), people: new Map(), guests: [], admitted: new Set(), banned: new Set(), roles: new Map(), colorN: 0,
   invited: new Set(), inviteFriends: null, inviteLoading: false,
   follow: false, hostView: null, timerEnd: null, vote: null, cursors: new Map(), lasers: new Map(), images: new Map(),
   saveTimer: null, liveTimer: null, live: new Map(), curTimer: null, curPending: null, laserPending: [], viewTimer: null, ended: null,
@@ -6789,7 +6821,8 @@ function wbRender() {
     if (wb.erasing.has(it.id)) continue;
     const b = Board.bounds(it, items);
     if (b.x > vx1 || b.y > vy1 || b.x + b.w < v.x || b.y + b.h < v.y) continue;
-    wbDrawItem(c, it, items, { editing, dark: P.dark, bg: P.bg });
+    if (it.hidden && !wbGuest()) { c.save(); c.globalAlpha = 0.4; wbDrawItem(c, it, items, { editing, dark: P.dark, bg: P.bg }); c.restore(); }
+    else wbDrawItem(c, it, items, { editing, dark: P.dark, bg: P.bg });
   }
   // the rest is drawn in screen pixels
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -6835,15 +6868,24 @@ function wbRender() {
 }
 
 // ---------------------------------------------------------------- who may change what (guests ask the host)
+// What I may do. The host and a board that isn't shared: everything. A guest: what the host sent (caps), or, from a
+// host without roles, editor or viewer.
+const WB_ALL_CAPS = { draw: true, add: true, others: true, images: true, laser: true, vote: true };
+const wbMyCaps = () => (!wbGuest() ? WB_ALL_CAPS : wb.me.caps || Board.caps(wb.me.canEdit ? 'editor' : 'viewer', wb.perms));
 function wbEditable(it) {
   if (!wbGuest()) return true;
-  if (!wb.me.canEdit || !it || it.locked) return false;
-  return wb.perms.editOthers || it.author === wb.me.cid;
+  const c = wbMyCaps();
+  if (!Board.canChange(c) || !it || it.locked) return false;
+  return c.others || it.author === wb.me.cid;
 }
 function wbCanCreate(type) {
   if (!wbGuest()) return true;
-  if (!wb.me.canEdit) return false;
-  return type !== 'image' || wb.perms.images;
+  const c = wbMyCaps();
+  if (!Board.canChange(c)) return false;
+  if (type === 'image') return c.images;
+  if (type === 'pen' || type === 'marker' || type === 'stroke') return c.draw;
+  if (type === 'any' || type === 'eraser') return true;
+  return c.add;
 }
 const wbTopZ = () => Math.max(0, ...Object.values(wbItems()).map(i => i.z || 0)) + 1;
 const wbBottomZ = () => Math.min(0, ...Object.values(wbItems()).map(i => i.z || 0)) - 1;
@@ -6934,6 +6976,14 @@ function wbStyleSel(fn) {
   const items = wbItems(), before = {};
   for (const id of wb.sel) { const it = items[id]; if (!it || it.locked || !wbEditable(it)) continue; before[id] = Board.clone(it); fn(it); }
   wbCommit(before);
+}
+// Hidden from guests: the host still sees the item (faded); guests never get it (see wbForGuests).
+function wbToggleHidden() {
+  if (wbGuest()) return;
+  const items = wbItems(), list = [...wb.sel].map(id => items[id]).filter(Boolean), hide = list.some(i => !i.hidden), before = {};
+  for (const it of list) { before[it.id] = Board.clone(it); if (hide) it.hidden = true; else delete it.hidden; }
+  wbCommit(before);
+  toast(t(hide ? 'wbHiddenDone' : 'wbShownDone', list.length));
 }
 function wbToggleLock() {
   if (wbGuest()) return;
@@ -7644,7 +7694,8 @@ $('wbStyle').addEventListener('keydown', e => {
 $('wbStyle').addEventListener('click', e => {
   const b = e.target.closest('[data-wb-fbtn]'); if (!b) return;
   const id = [...wb.sel][0], it = id && wbItems()[id], P = wbPacks();
-  if (!it || it.type !== 'obj' || it.locked || !wbEditable(it) || !P) return;
+  const voteKey = it && P && it.type === 'obj' && wbMyCaps().vote && P.visibleFields(it).some(f => f.key === b.dataset.wbFbtn && f.type === 'button' && f.vote);
+  if (!it || it.type !== 'obj' || it.locked || !(wbEditable(it) || voteKey) || !P) return;
   const key = b.dataset.wbFbtn, next = P.setField(it, key, true, { cid: wb.me.cid }); if (!next) return;
   if (((P.kind(it.kind) || {}).fitKeys || []).includes(key)) wbFitObj(it, next);
   wbItems()[id] = next;
@@ -7742,8 +7793,9 @@ function wbRenderStyle() {
   if (editable && sel.length && has('text', 'rect', 'ellipse', 'diamond', 'triangle', 'sticky'))
     parts.push(`<button type="button" class="btn sm ghost" data-wb-style="font" data-v="-1" title="${esc(t('wbSmaller'))}">A−</button><button type="button" class="btn sm ghost" data-wb-style="font" data-v="1" title="${esc(t('wbBigger'))}">A+</button>`);
   if (editable && sel.length === 1 && Board.isLine(cur)) parts.push(`<button type="button" class="btn sm ghost" data-wb-style="head" title="${esc(t('wbToggleHead'))}">${cur.type === 'arrow' ? '→' : '—'}</button>`);
-  if (sel.length === 1 && cur.type === 'obj' && editable) {
-    const P = wbPacks(), fields = P ? P.visibleFields(cur) : [];
+  const voteOnly = sel.length === 1 && cur.type === 'obj' && !editable && !cur.locked && wbGuest() && wbMyCaps().vote;
+  if (sel.length === 1 && cur.type === 'obj' && (editable || voteOnly)) {
+    const P = wbPacks(), fields = P ? P.visibleFields(cur).filter(f => editable || (f.type === 'button' && f.vote)) : [];
     if (fields.length) {
       const rows = new Map();                                       // fields with the same `row` sit on one line
       for (const f of fields) { const r = f.row || 0; rows.set(r, (rows.get(r) || '') + wbFieldHtml(f, cur)); }
@@ -7754,6 +7806,7 @@ function wbRenderStyle() {
     const acts = [];
     if (editable) acts.push(['front', '⤒', t('wbFront')], ['back', '⤓', t('wbBack')], ['dup', '⧉', t('wbDuplicate')]);
     if (!wbGuest()) acts.push(['lock', sel.some(i => i.locked) ? '🔓' : '🔒', t(sel.some(i => i.locked) ? 'wbUnlock' : 'wbLock')]);
+    if (!wbGuest()) { const h = sel.every(i => i.hidden); acts.push(['hide', h ? '👁' : '🙈', t(h ? 'wbUnhide' : 'wbHide')]); }
     if (editable) acts.push(['del', '🗑', t('delete')]);
     if (acts.length) parts.push(acts.map(([k, icon, label]) => `<button type="button" class="btn sm ghost" data-wb-style="${k}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`).join(''));
   }
@@ -7774,6 +7827,7 @@ $('wbStyle').addEventListener('click', e => {
   else if (k === 'front' || k === 'back') wbSetZ(k === 'front');
   else if (k === 'dup') wbPaste([...wb.sel].map(id => wbItems()[id]).filter(Boolean));
   else if (k === 'lock') wbToggleLock();
+  else if (k === 'hide') wbToggleHidden();
   else if (k === 'del') wbDelete([...wb.sel]);
   wbSavePrefs(); wbRenderStyle(); wbDraw();
 });
@@ -7839,8 +7893,10 @@ async function wbSaveNow() {
   clearTimeout(wb.saveTimer); wb.saveTimer = null;
   const b = wb.board; if (!b || wbGuest()) return;
   const mod = b.modified;
+  wb.saving = (wb.saving || 0) + 1;                 // a write in progress: closing now still needs the journal (wbFlush)
   try { await kv.set('board-' + b.id, JSON.stringify(b)); if (wbJournaled.has(b.id) && mod >= wbJournaled.get(b.id)) wbJournalDrop(b.id); }
   catch (e) { toast(t('wbSaveFailed', e.message || String(e))); return; }
+  finally { wb.saving--; }
   cloudSchedule();
   const entry = wb.list.find(x => x.id === b.id), info = { id: b.id, title: b.title, modified: b.modified, n: Object.keys(b.items).length };
   if (entry) Object.assign(entry, info); else wb.list.unshift(info);
@@ -8093,17 +8149,59 @@ function wbErrText(e) {
 const wbLink = () => (location.protocol.startsWith('http') ? location.origin + location.pathname.replace(/index\.html$/, '') : PING_HOME) + '#wb=' + wb.board.room;
 
 // ---------------------------------------------------------------- hosting
-const wbCanEdit = cid => wb.perms.edit === 'all' ? !wb.revoked.has(cid) : wb.perms.edit === 'allowed' ? wb.granted.has(cid) : false;
+// Each person's role: what the host chose for them in this session, or the board's role for newcomers.
+const wbRoleOf = cid => wb.roles.get(cid) || Board.defaultRole(wb.perms);
+function wbSetCaps(p) { p.role = wbRoleOf(p.cid); p.caps = Board.caps(p.role, wb.perms); p.canEdit = Board.canChange(p.caps); }
+// The board's switches as one guest should see them: a guest app from before roles reads these, so a contributor's
+// app also stops them from moving other people's items.
+const wbPermsFor = p => Object.assign({}, wb.perms, { editOthers: p.caps.others, images: p.caps.images, laser: p.caps.laser });
+const wbYou = p => ({ pid: p.pid, color: p.color, canEdit: p.canEdit, role: p.role, caps: p.caps });
+// Items hidden from guests never leave the host: every message to a guest passes through here. A hidden item goes out
+// as a deletion (so hiding an item takes it away from guests' boards) and is left out of the items of a welcome or fix.
+function wbForGuests(m) {
+  if (!m || typeof m !== 'object') return m;
+  if (Array.isArray(m.ops) && m.ops.some(op => op && op.t === 'put' && op.item && op.item.hidden))
+    m = Object.assign({}, m, { ops: m.ops.map(op => (op && op.t === 'put' && op.item && op.item.hidden ? { t: 'del', id: op.item.id } : op)) });
+  if (m.items && typeof m.items === 'object' && Object.values(m.items).some(it => it && it.hidden)) {
+    const items = {};
+    for (const [id, it] of Object.entries(m.items)) { if (!(it && it.hidden)) items[id] = it; else if (m.k === 'fix') items[id] = null; }
+    m = Object.assign({}, m, { items });
+  }
+  return m;
+}
+function wbGuardNet(net) {
+  const all = net.all.bind(net), send = net.send.bind(net);
+  net.all = (m, except) => all(wbForGuests(m), except);
+  net.send = (pid, m) => send(pid, wbForGuests(m));
+  return net;
+}
+const WB_ROLE_LABEL = { editor: 'wbRoleEditor', contributor: 'wbRoleContributor', viewer: 'wbRoleViewer', watcher: 'wbRoleWatcher' };
+// Quick set-ups: the role newcomers get and the board's switches, in one click. People's own roles stay.
+const WB_PRESETS = {
+  workshop: { role: 'editor', editOthers: true, images: true, laser: true, approve: false, follow: false },
+  classroom: { role: 'contributor', editOthers: false, images: false, laser: false, approve: true, follow: false },
+  presentation: { role: 'viewer', editOthers: false, laser: false, approve: false, follow: true },
+};
+function wbApplyPerms(changes) {
+  Object.assign(wb.perms, changes);
+  if ('role' in changes) wb.perms.edit = Board.canChange(Board.caps(wb.perms.role, {})) ? 'all' : 'none';   // for guest apps from before roles
+  wb.board.perms = wb.perms; wbSaveSoon(); wbPushPerms(); wbRenderShare();
+  if (changes.follow && wbHosting()) wb.net.all({ k: 'view', v: wbHostView() });
+}
+function wbSetRole(pid, role) {
+  const p = wb.people.get(pid); if (!p || !Board.ROLES.includes(role)) return;
+  wb.roles.set(p.cid, role); wbPushPerms();
+}
 const wbPersonColor = id => id === 'host' ? (wbGuest() ? '#0d7c72' : wb.me.color) : ((wbGuest() ? wb.guests.find(p => p.id === id) : wb.people.get(id)) || { color: '#868e96' }).color;
 const wbMyName = () => (wbStore('ping.wbName') || '').trim();
 function wbPeopleList() {
-  return [{ id: 'host', name: wb.me.name || t('wbHostName'), color: '#0d7c72', host: true, canEdit: true },
-    ...[...wb.people.values()].filter(p => !p.waiting).map(p => ({ id: p.pid, name: p.name, color: p.color, canEdit: p.canEdit }))];
+  return [{ id: 'host', name: wb.me.name || t('wbHostName'), color: '#0d7c72', host: true, canEdit: true, role: 'editor' },
+    ...[...wb.people.values()].filter(p => !p.waiting).map(p => ({ id: p.pid, name: p.name, color: p.color, canEdit: p.canEdit, role: p.role }))];
 }
 function wbPushPeople() { if (wbHosting()) wb.net.all({ k: 'people', people: wbPeopleList() }); wbRenderPeople(); wbRenderShare(); }
 function wbPushPerms() {
   if (!wbHosting()) return;
-  for (const p of wb.people.values()) if (!p.waiting) { p.canEdit = wbCanEdit(p.cid); wb.net.send(p.pid, { k: 'perms', perms: wb.perms, canEdit: p.canEdit }); }
+  for (const p of wb.people.values()) if (!p.waiting) { wbSetCaps(p); wb.net.send(p.pid, { k: 'perms', perms: wbPermsFor(p), canEdit: p.canEdit, role: p.role, caps: p.caps }); }
   wbPushPeople();
 }
 async function wbStartSharing() {
@@ -8111,10 +8209,10 @@ async function wbStartSharing() {
   wb.board.room ||= Board.rid(20); wbSaveSoon();
   wb.sharing = 'starting'; wbRenderShare();
   try {
-    wb.net = await WbNet.host(wb.board.room, { join: wbOnJoin, msg: wbOnHostMsg, leave: wbOnLeave, error: e => toast(wbErrText(e)) });
+    wb.net = wbGuardNet(await WbNet.host(wb.board.room, { join: wbOnJoin, msg: wbOnHostMsg, leave: wbOnLeave, error: e => toast(wbErrText(e)) }));
   } catch (e) { wb.sharing = null; wb.net = null; wbRenderShare(); toast(wbErrText(e)); return; }
   wb.sharing = null; wb.role = 'host'; wb.me.color = '#0d7c72'; wb.me.name = wbMyName();
-  wb.people.clear(); wb.admitted.clear(); wb.banned.clear(); wb.granted.clear(); wb.revoked.clear();
+  wb.people.clear(); wb.admitted.clear(); wb.banned.clear(); wb.roles.clear();
   wbUi(); wbRenderShare(); wbRenderPeople();
 }
 function wbStopSharing() {
@@ -8136,14 +8234,14 @@ async function wbNewLink() {
 function wbOnJoin(pid, meta) {
   const cid = String((meta && meta.cid) || pid).slice(0, 64), name = String((meta && meta.name) || '').replace(/\s+/g, ' ').trim().slice(0, 40) || t('wbGuest');
   if (wb.banned.has(cid)) { wb.net.send(pid, { k: 'deny' }); wb.net.drop(pid); return; }
-  const p = { pid, cid, name, color: WB_PEOPLE[wb.colorN++ % WB_PEOPLE.length], canEdit: wbCanEdit(cid), waiting: false };
+  const p = { pid, cid, name, color: WB_PEOPLE[wb.colorN++ % WB_PEOPLE.length], waiting: false }; wbSetCaps(p);
   wb.people.set(pid, p);
   if (wb.perms.approve && !wb.admitted.has(cid)) { p.waiting = true; wb.net.send(pid, { k: 'wait' }); wbRenderRequests(); toast(t('wbWantsIn', name)); playSound(alertCfg().sound, alertCfg().volume); return; }
   wbWelcome(p);
 }
 function wbWelcome(p) {
-  p.waiting = false; wb.admitted.add(p.cid); p.canEdit = wbCanEdit(p.cid);
-  wb.net.send(p.pid, { k: 'welcome', you: { pid: p.pid, color: p.color, canEdit: p.canEdit }, title: wb.board.title, items: wb.board.items, perms: wb.perms, theme: wb.board.theme, packs: wb.board.packs,
+  p.waiting = false; wb.admitted.add(p.cid); wbSetCaps(p);
+  wb.net.send(p.pid, { k: 'welcome', you: wbYou(p), title: wb.board.title, items: wb.board.items, perms: wbPermsFor(p), theme: wb.board.theme, packs: wb.board.packs,
     people: wbPeopleList(), timer: wb.timerEnd ? wb.timerEnd - Date.now() : null, vote: wb.vote, view: wbHostView() });
   wbPushPeople(); wbRenderRequests();
   toast(t('wbJoined', p.name));
@@ -8159,8 +8257,8 @@ function wbOnHostMsg(pid, m) {
   if (!p || p.waiting || !m || typeof m !== 'object') return;
   if (m.k === 'ops') wbHostOps(p, m.ops);
   else if (m.k === 'cur' && Number.isFinite(m.x) && Number.isFinite(m.y)) { wbSetCursor(pid, m.x, m.y, p.name, p.color); wb.net.all({ k: 'cur', id: pid, x: m.x, y: m.y }, pid); }
-  else if (m.k === 'laser' && wb.perms.laser && Array.isArray(m.pts)) { const pts = m.pts.slice(0, 200).filter(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])); wbLaserIn(pid, pts); wb.net.all({ k: 'laser', id: pid, pts }, pid); }
-  else if (m.k === 'vote') wbApplyVote(p.cid, m.id, m.d);
+  else if (m.k === 'laser' && p.caps.laser && Array.isArray(m.pts)) { const pts = m.pts.slice(0, 200).filter(q => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])); wbLaserIn(pid, pts); wb.net.all({ k: 'laser', id: pid, pts }, pid); }
+  else if (m.k === 'vote' && p.caps.vote) wbApplyVote(p.cid, m.id, m.d);
   else if (m.k === 'press') wbHostPress(p, m.id, m.key);
 }
 // A guest pressed a settings button (a poll vote, "Pick one", "Next month"). The host does it on its current copy and
@@ -8171,7 +8269,9 @@ function wbHostPress(p, id, key) {
   if (!it || it.type !== 'obj' || !P || typeof key !== 'string' || !P.visibleFields(it).some(f => f.key === key && f.type === 'button')) return;
   const next = P.setField(it, key, true, { cid: p.cid });
   if (next && ((P.kind(it.kind) || {}).fitKeys || []).includes(key)) wbFitObj(it, next);
-  const a = next && Board.accept(wb.board, { t: 'put', item: next }, { cid: p.cid, canEdit: p.canEdit }, wb.perms);
+  // a vote button (a poll) needs only the right to vote; any other button needs the right to change the item
+  const vote = next && !it.locked && !it.hidden && p.caps.vote && P.visibleFields(it).some(f => f.key === key && f.vote);
+  const a = vote ? { t: 'put', item: next } : next && Board.accept(wb.board, { t: 'put', item: next }, { cid: p.cid, caps: p.caps }, wb.perms);
   if (!a) { wb.net.send(p.pid, { k: 'fix', items: { [id]: it } }); return; }
   Board.apply(wb.board, [a]);
   wb.net.all({ k: 'ops', ops: [a] });
@@ -8179,7 +8279,7 @@ function wbHostPress(p, id, key) {
 }
 function wbHostOps(p, ops) {
   if (!Array.isArray(ops)) return;
-  const who = { cid: p.cid, canEdit: p.canEdit }, ok = [], fix = {};
+  const who = { cid: p.cid, caps: p.caps }, ok = [], fix = {};
   for (const op of ops.slice(0, 2000)) {
     const a = Board.accept(wb.board, op, who, wb.perms);
     if (a) { Board.apply(wb.board, [a]); ok.push(a); }
@@ -8196,10 +8296,7 @@ function wbHostOps(p, ops) {
 // The host's controls over one participant.
 function wbPersonMenu(anchor, pid) {
   const p = wb.people.get(pid); if (!p) return;
-  const items = [[p.canEdit ? t('wbMakeViewer') : t('wbMakeEditor'), () => {
-    if (p.canEdit) { wb.revoked.add(p.cid); wb.granted.delete(p.cid); } else { wb.granted.add(p.cid); wb.revoked.delete(p.cid); if (wb.perms.edit === 'none') { wb.perms.edit = 'allowed'; wbSaveSoon(); } }
-    wbPushPerms();
-  }], [t('wbRemove', p.name), () => { wb.banned.add(p.cid); wb.net.send(pid, { k: 'kick' }); wb.net.drop(pid); wbOnLeave(pid); }]];
+  const items = [...Board.ROLES.map(r => [(r === p.role ? '✓ ' : '') + t(WB_ROLE_LABEL[r]), () => wbSetRole(pid, r)]), [t('wbRemove', p.name), () => { wb.banned.add(p.cid); wb.net.send(pid, { k: 'kick' }); wb.net.drop(pid); wbOnLeave(pid); }]];
   openPop(anchor, items);
 }
 function wbAdmit(pid, yes) {
@@ -8260,14 +8357,14 @@ function wbOnGuestMsg(m) {
     case 'end': wb.ended = true; break;
     case 'welcome': {
       const b = wbNormalize({ id: 'guest-' + wb.room, title: m.title, items: m.items, perms: m.perms, theme: m.theme, packs: m.packs });
-      wb.perms = b.perms; wb.me.canEdit = !!(m.you && m.you.canEdit); wb.me.pid = m.you && m.you.pid; wb.me.color = (m.you && m.you.color) || WB_PEOPLE[1];
+      wb.perms = b.perms; wbTakeRole(m.you || {}); wb.me.pid = m.you && m.you.pid; wb.me.color = (m.you && m.you.color) || WB_PEOPLE[1];
       wb.guests = Array.isArray(m.people) ? m.people : [];
       wb.vote = m.vote || null; wb.timerEnd = m.timer ? Date.now() + m.timer : null;
       wb.follow = true;
       wbLoadBoard(b, 'guest');
       wbJoinShow('in');
       if (m.view) requestAnimationFrame(() => wbCenterOn(m.view.cx, m.view.cy, m.view.z));
-      toast(t(wb.me.canEdit ? 'wbWelcomeEdit' : 'wbWelcomeView'));
+      toast(t({ editor: 'wbWelcomeEdit', contributor: 'wbWelcomeOwn', viewer: 'wbWelcomeView', watcher: 'wbWelcomeWatch' }[wb.me.role]));
       break;
     }
     case 'ops': {
@@ -8285,9 +8382,10 @@ function wbOnGuestMsg(m) {
     }
     case 'perms': {
       wb.perms = Object.assign(Board.defaultPerms(), m.perms);
-      const could = wb.me.canEdit; wb.me.canEdit = !!m.canEdit;
-      if (could !== wb.me.canEdit) toast(t(wb.me.canEdit ? 'wbNowEditor' : 'wbNowViewer'));
-      if (!wb.me.canEdit) wbSetTool(wb.tool === 'laser' || wb.tool === 'hand' ? wb.tool : 'select');
+      const was = wb.me.role; wbTakeRole(m);
+      if (was !== wb.me.role) toast(t('wbNowRole', t(WB_ROLE_LABEL[wb.me.role])));
+      if (!wbCanCreate(wb.tool) && !['laser', 'hand', 'select'].includes(wb.tool)) wbSetTool('select');
+      if (wb.tool === 'laser' && !wbMyCaps().laser) wbSetTool('select');
       wbUi(); break;
     }
     case 'people': wb.guests = Array.isArray(m.people) ? m.people : []; for (const id of [...wb.cursors.keys()]) if (!wb.guests.some(p => p.id === id)) wbRemoveCursor(id); wbRenderPeople(); break;
@@ -8379,12 +8477,13 @@ function wbVote(id, d) {
   if (!wb.vote || !wb.vote.active) return;
   const mine = Board.votesBy(wbItems(), wb.me.cid);
   if (d > 0 && mine >= wb.vote.per) { toast(t('wbNoVotesLeft')); return; }
+  if (!wbMyCaps().vote) { toast(t('wbViewOnly')); return; }
   if (wbGuest()) { if (wb.net) wb.net.send({ k: 'vote', id, d }); }
   else wbApplyVote(wb.me.cid, id, d);
 }
 function wbApplyVote(cid, id, d) {
   const it = wbItems()[id];
-  if (!wb.vote || !wb.vote.active || !it || it.type !== 'sticky' || typeof cid !== 'string') return;
+  if (!wb.vote || !wb.vote.active || !it || it.type !== 'sticky' || typeof cid !== 'string' || (it.hidden && cid !== wb.me.cid)) return;
   if (d > 0 && Board.votesBy(wbItems(), cid) >= wb.vote.per) return;
   const before = { [id]: Board.clone(it) }, votes = Object.assign({}, it.votes), n = Math.max(0, (votes[cid] || 0) + (d > 0 ? 1 : -1));
   if (n) votes[cid] = n; else delete votes[cid];
@@ -8414,9 +8513,16 @@ function wbUiTop() {
   const tab = document.querySelector('.tabs [data-tab="board"]');
   if (tab) tab.classList.toggle('live', host);
 }
+// A guest's role from the host's message (you, or perms). A host from before roles sends only canEdit.
+function wbTakeRole(m) {
+  const role = Board.ROLES.includes(m.role) ? m.role : m.canEdit ? 'editor' : 'viewer';
+  const c = m.caps && typeof m.caps === 'object' ? m.caps : Board.caps(role, wb.perms);
+  wb.me.role = role; wb.me.caps = { draw: !!c.draw, add: !!c.add, others: !!c.others, images: !!c.images, laser: !!c.laser, vote: !!c.vote };
+  wb.me.canEdit = Board.canChange(wb.me.caps);
+}
 function wbUiBanner() {
   const lines = [], g = wbGuest();
-  if (g && !wb.me.canEdit) lines.push(esc(t('wbBannerView')));
+  if (g && wb.board) { const k = { contributor: 'wbBannerOwn', viewer: 'wbBannerView', watcher: 'wbBannerWatch' }[wb.me.role]; if (k) lines.push(esc(t(k))); }
   if (g && wb.perms.follow) lines.push(esc(t('wbBannerLed')));
   if (wb.vote && wb.vote.active) {
     const left = wb.vote.per - Board.votesBy(wbItems(), wb.me.cid);
@@ -8456,11 +8562,13 @@ function wbRenderShare() {
       <div class="row"><label class="wb-name">${esc(t('wbYourName'))} <input class="input" id="wbHostName" maxlength="40" value="${esc(wbMyName())}" placeholder="${esc(t('wbHostName'))}"></label></div>
       <div class="row"><button type="button" class="btn primary" data-wb-share="start"${wb.sharing ? ' disabled' : ''}>${esc(t(wb.sharing ? 'wbStarting' : 'wbStart'))}</button></div>`}
     <h4>${esc(t('wbPermsH'))}</h4>
-    <label class="wb-perm">${esc(t('wbPermEdit'))} <select class="input" data-wb-perm="edit">
-      ${[['all', 'wbEditAll'], ['allowed', 'wbEditAllowed'], ['none', 'wbEditNone']].map(([v, k]) => `<option value="${v}"${p.edit === v ? ' selected' : ''}>${esc(t(k))}</option>`).join('')}</select></label>
+    <div class="row wb-presets" role="group" aria-label="${esc(t('wbPresetsH'))}"><span class="wb-lbl">${esc(t('wbPresetsH'))}</span>${Object.keys(WB_PRESETS).map(k => `<button type="button" class="btn sm" data-wb-preset="${k}" aria-pressed="${Object.entries(WB_PRESETS[k]).every(([pk, v]) => (pk === 'role' ? Board.defaultRole(p) : !!p[pk]) === v)}" title="${esc(t('wbPreset_' + k + 'Hint'))}">${esc(t('wbPreset_' + k))}</button>`).join('')}</div>
+    <label class="wb-perm">${esc(t('wbPermRole'))} <select class="input" data-wb-perm="role">
+      ${Board.ROLES.map(r => `<option value="${r}"${Board.defaultRole(p) === r ? ' selected' : ''}>${esc(t(WB_ROLE_LABEL[r]))}</option>`).join('')}</select></label>
+    <p class="hint">${esc(t('wbRolesHint'))}</p>
     ${WB_PERM_KEYS.map(([k, label]) => `<label class="check"><input type="checkbox" data-wb-perm="${k}"${p[k] ? ' checked' : ''}> <span>${esc(t(label))}</span></label>`).join('')}
-    ${host ? `<h4>${esc(t('wbPeopleH'))}</h4>${people.length ? `<ul class="wb-plist">${people.map(x => `<li><span class="av" style="--pc:${esc(x.color)}">${esc(x.name.slice(0, 1).toUpperCase())}</span><b>${esc(x.name)}</b><span class="count">${esc(t(x.canEdit ? 'wbEditor' : 'wbViewer'))}</span>
-      <button type="button" class="btn sm" data-wb-share="toggle" data-pid="${esc(x.pid)}">${esc(t(x.canEdit ? 'wbMakeViewer' : 'wbMakeEditor'))}</button><button type="button" class="btn sm ghost danger" data-wb-share="kick" data-pid="${esc(x.pid)}">${esc(t('wbRemoveShort'))}</button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('wbNobodyYet'))}</p>`}` : ''}
+    ${host ? `<h4>${esc(t('wbPeopleH'))}</h4>${people.length ? `<ul class="wb-plist">${people.map(x => `<li><span class="av" style="--pc:${esc(x.color)}">${esc(x.name.slice(0, 1).toUpperCase())}</span><b>${esc(x.name)}</b>
+      <select class="input sm" data-wb-role data-pid="${esc(x.pid)}" aria-label="${esc(t('wbRoleOf', x.name))}">${Board.ROLES.map(r => `<option value="${r}"${x.role === r ? ' selected' : ''}>${esc(t(WB_ROLE_LABEL[r]))}</option>`).join('')}</select><button type="button" class="btn sm ghost danger" data-wb-share="kick" data-pid="${esc(x.pid)}">${esc(t('wbRemoveShort'))}</button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('wbNobodyYet'))}</p>`}` : ''}
     <details><summary>${esc(t('wbHowH'))}</summary><p class="hint">${esc(t('wbHowP'))}</p></details>
     <div class="modal-foot">${host ? `<button type="button" class="btn ghost danger" data-wb-share="stop">${esc(t('wbStop'))}</button>` : ''}${wb.board.room ? `<button type="button" class="btn ghost" data-wb-share="newlink">${esc(t('wbNewLink'))}</button>` : ''}<span class="spacer"></span><button type="button" class="btn" data-wb-share="close">${esc(t('close'))}</button></div>`;
   wbRenderInvite();
@@ -8519,18 +8627,18 @@ $('wbShareDlg').addEventListener('click', e => {
   else if (k === 'stop') wbStopSharing();
   else if (k === 'newlink') wbNewLink();
   else if (k === 'invite') wbInvite(b.dataset.name);
-  else if (k === 'toggle' || k === 'kick') {
+  else if (k === 'kick') {
     const p = wb.people.get(b.dataset.pid); if (!p) return;
-    if (k === 'kick') { wb.banned.add(p.cid); wb.net.send(p.pid, { k: 'kick' }); wb.net.drop(p.pid); wbOnLeave(p.pid); }
-    else { if (p.canEdit) { wb.revoked.add(p.cid); wb.granted.delete(p.cid); } else { wb.granted.add(p.cid); wb.revoked.delete(p.cid); if (wb.perms.edit === 'none') wb.perms.edit = 'allowed'; } wbSaveSoon(); wbPushPerms(); }
+    wb.banned.add(p.cid); wb.net.send(p.pid, { k: 'kick' }); wb.net.drop(p.pid); wbOnLeave(p.pid);
   }
 });
+$('wbShareDlg').addEventListener('click', e => { const b = e.target.closest('[data-wb-preset]'); if (b && wb.board && WB_PRESETS[b.dataset.wbPreset]) wbApplyPerms(WB_PRESETS[b.dataset.wbPreset]); });
 $('wbShareDlg').addEventListener('change', e => {
+  const r = e.target.closest('[data-wb-role]'); if (r) { wbSetRole(r.dataset.pid, r.value); return; }
   const el = e.target.closest('[data-wb-perm]'); if (!el || !wb.board) return;
   const k = el.dataset.wbPerm;
-  wb.perms[k] = el.type === 'checkbox' ? el.checked : el.value;
-  wb.board.perms = wb.perms; wbSaveSoon(); wbPushPerms(); wbRenderShare();
-  if (k === 'follow' && el.checked && wbHosting()) wb.net.all({ k: 'view', v: wbHostView() });
+  if (k === 'role' && !Board.ROLES.includes(el.value)) return;
+  wbApplyPerms({ [k]: el.type === 'checkbox' ? el.checked : el.value });
 });
 
 // ---------------------------------------------------------------- fullscreen and the list of boards
@@ -8619,11 +8727,12 @@ if ('ResizeObserver' in window) new ResizeObserver(() => { wbDraw(); if (wb.edit
 // Closing the page: a database (IndexedDB) write started now may not finish before the tab is gone. So a board with
 // unsaved changes is also copied, synchronously, into a journal in localStorage, and the next start puts the copy in
 // the database if it is newer than what is there. Boards over 1 MB (pictures) get no copy: the notes need the room.
-// Hiding the page does the same, since a phone may close a hidden page without telling it.
+// Hiding the page does the same, since a phone may close a hidden page without telling it. A write already under way
+// counts as unsaved too: it may be cut off just the same.
 const WB_JOURNAL_MAX = 1e6;
 function wbFlush() {
   const b = wb.board;
-  if (!wb.saveTimer || !b || wbGuest()) return;
+  if (!(wb.saveTimer || wb.saving) || !b || wbGuest()) return;
   try { const txt = JSON.stringify(b); if (txt.length <= WB_JOURNAL_MAX) { localStorage.setItem(WB_JOURNAL + b.id, txt); wbJournaled.set(b.id, b.modified); } } catch (e) { }
   wbSaveNow();
 }

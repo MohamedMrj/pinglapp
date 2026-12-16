@@ -210,3 +210,53 @@ test('pack objects: move and scale like any box', () => {
   Board.scaleItem(it, 15, 15, 2, 0.5); assert.deepEqual([it.x, it.y, it.w, it.h], [15, 15, 200, 40]);
   assert.ok(Board.isBox(it)); assert.ok(!Board.hasText(it)); assert.deepEqual(plain(Board.bounds(it)), { x: 15, y: 15, w: 200, h: 40 });
 });
+
+test('roles: what each role may do, with the board\'s switches as ceilings', () => {
+  const open = Board.defaultPerms();
+  assert.deepEqual(plain(Board.ROLES), ['editor', 'contributor', 'viewer', 'watcher']);
+  assert.deepEqual(plain(Board.caps('editor', open)), { draw: true, add: true, others: true, images: true, laser: true, vote: true });
+  assert.deepEqual(plain(Board.caps('contributor', open)), { draw: true, add: true, others: false, images: true, laser: true, vote: true });
+  assert.deepEqual(plain(Board.caps('viewer', open)), { draw: false, add: false, others: false, images: false, laser: true, vote: true });
+  assert.deepEqual(plain(Board.caps('watcher', open)), { draw: false, add: false, others: false, images: false, laser: false, vote: false });
+  assert.deepEqual(plain(Board.caps('editor', Object.assign({}, open, { images: false, laser: false, editOthers: false }))), { draw: true, add: true, others: false, images: false, laser: false, vote: true });
+  assert.deepEqual(plain(Board.caps('nonsense', open)), plain(Board.caps('viewer', open)), 'an unknown role is a viewer');
+  // boards from before roles: edit 'all' means editor, anything else viewer; a set role wins
+  assert.equal(Board.defaultRole({ edit: 'all' }), 'editor');
+  assert.equal(Board.defaultRole({ edit: 'allowed' }), 'viewer');
+  assert.equal(Board.defaultRole({ edit: 'none' }), 'viewer');
+  assert.equal(Board.defaultRole({ edit: 'all', role: 'watcher' }), 'watcher');
+  assert.equal(Board.defaultRole(open), 'editor');
+});
+
+test('roles: the host checks guests by their capabilities', () => {
+  const b = Board.newBoard('t'), perms = b.perms;
+  b.items.mine = { id: 'mine', type: 'sticky', x: 0, y: 0, w: 10, h: 10, author: 'c1', text: 'a' };
+  b.items.host = { id: 'host', type: 'sticky', x: 0, y: 0, w: 10, h: 10, author: 'host', text: 'b' };
+  const put = item => ({ t: 'put', item }), who = (role, cid = 'c1') => ({ cid, caps: Board.caps(role, perms) });
+  // contributor: adds and changes own items, not other people's
+  assert.ok(Board.accept(b, put({ id: 'n1', type: 'rect', x: 0, y: 0, w: 1, h: 1 }), who('contributor'), perms));
+  assert.ok(Board.accept(b, put({ id: 'n2', type: 'stroke', pts: [[0, 0], [1, 1]] }), who('contributor'), perms));
+  assert.ok(Board.accept(b, put(Object.assign({}, b.items.mine, { x: 5 })), who('contributor'), perms));
+  assert.ok(Board.accept(b, { t: 'del', id: 'mine' }, who('contributor'), perms));
+  assert.equal(Board.accept(b, put(Object.assign({}, b.items.host, { x: 5 })), who('contributor'), perms), null);
+  assert.equal(Board.accept(b, { t: 'del', id: 'host' }, who('contributor'), perms), null);
+  // viewer and watcher: nothing
+  for (const r of ['viewer', 'watcher']) {
+    assert.equal(Board.accept(b, put({ id: 'n3', type: 'rect', x: 0, y: 0, w: 1, h: 1 }), who(r), perms), null, r);
+    assert.equal(Board.accept(b, { t: 'del', id: 'mine' }, who(r), perms), null, r);
+  }
+  // a role that may draw but not add (made by hand) gets strokes only
+  const drawOnly = { cid: 'c1', caps: { draw: true, add: false, others: false, images: false, laser: false, vote: false } };
+  assert.ok(Board.accept(b, put({ id: 'n4', type: 'stroke', pts: [[0, 0]] }), drawOnly, perms));
+  assert.equal(Board.accept(b, put({ id: 'n5', type: 'sticky', x: 0, y: 0, w: 1, h: 1 }), drawOnly, perms), null);
+  // a guest can't hide (or lock) anything, and can't touch what is hidden
+  const hid = Board.accept(b, put(Object.assign({}, b.items.mine, { hidden: true, locked: true })), who('editor'), perms);
+  assert.equal(hid.item.hidden, undefined); assert.equal(hid.item.locked, undefined);
+  b.items.secret = { id: 'secret', type: 'sticky', x: 0, y: 0, w: 10, h: 10, author: 'host', text: 'answer', hidden: true };
+  assert.equal(Board.accept(b, put(Object.assign({}, b.items.secret, { text: 'x' })), who('editor'), perms), null);
+  assert.equal(Board.accept(b, { t: 'del', id: 'secret' }, who('editor'), perms), null);
+  // the host may do anything
+  assert.ok(Board.accept(b, { t: 'del', id: 'secret' }, { host: true }, perms));
+  // guests from before roles still work: canEdit means editor
+  assert.ok(Board.accept(b, put(Object.assign({}, b.items.host, { x: 7 })), { cid: 'c1', canEdit: true }, perms));
+});
