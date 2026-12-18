@@ -1466,6 +1466,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
         <h3 data-i18n="advTextH">Text och tid</h3>
         <label class="check"><input type="checkbox" id="setMono"> <span data-i18n="monoLabel">Skrivmaskinsstil (lika breda bokstäver) i anteckningar</span></label>
         <label class="check"><input type="checkbox" id="setUtc"> <span data-i18n="utcLabel">Visa världstid (UTC) bredvid namnet</span></label>
+        <label class="check"><input type="checkbox" id="setPrintHead"> <span data-i18n="printHeadLabel">Skriv ut datum, tid, namn och webbadress överst och nederst på utskrifter och PDF:er</span></label>
       </div>
       <div class="card">
         <h3>Outlook</h3>
@@ -3321,7 +3322,7 @@ const T = {
     palNatureN: 'Nature', palNature: 'Spring green, sky blue and flowers', palMountainN: 'Mountain', palMountain: 'Slate, ice and mountain peaks',
     palDesertN: 'Desert', palDesert: 'Terracotta, sand and dunes',
     mode: 'Mode', modeAria: 'Light or dark mode', light: 'Light', dark: 'Dark',
-    monoLabel: 'Typewriter-style letters (all the same width) in notes', utcLabel: 'Show world time (UTC) next to the name',
+    monoLabel: 'Typewriter-style letters (all the same width) in notes', utcLabel: 'Show world time (UTC) next to the name', printHeadLabel: 'Print the date, time, name and web address at the top and bottom of printouts and PDFs',
     outlookP: 'Every reminder’s ⋯ menu has “Add to calendar”. It downloads a calendar file; open it and click <em>Save &amp; Close</em> in Outlook. Outlook then reminds you on this computer and your phone, even when Pinglapp is closed. Repeats come along too, except advanced (cron) schedules: Outlook then gets only the next time.',
     icsLabel: 'Download an Outlook calendar entry automatically each time I save a reminder',
     dataH: 'Your data', dataP: 'Everything saves automatically the moment you change it, and stays saved when you close the window. Without an account, it is kept on this device only. Reminders only come while Pinglapp is open, so minimise it rather than closing it. Anything missed while it was closed appears when you open it again.',
@@ -3728,7 +3729,7 @@ function applyLang() {
 // Sync through one shared save file (e.g. in OneDrive) used by several browsers or computers.
 // Every reminder and note carries `updated` (set whenever it changes) and a deletion leaves a tombstone in
 // `deleted` (id -> time), so the two sides combine item by item: the newest version of each item wins.
-const SHARED_SETTINGS = ['sound', 'icsOnSave', 'mono', 'utcClock', 'lang', 'theme', 'palette', 'alert', 'noteFolders'];
+const SHARED_SETTINGS = ['sound', 'icsOnSave', 'mono', 'utcClock', 'printHeaders', 'lang', 'theme', 'palette', 'alert', 'noteFolders'];
 const TOMBSTONE_MS = 90 * 86400000;
 const itemStamp = x => x.updated || x.modified || x.created || 0;
 const sharedSettings = st => { const o = {}; for (const k of SHARED_SETTINGS) o[k] = (st || {})[k]; return o; };
@@ -4052,7 +4053,7 @@ function normalize(j) {
     r.priority = r.priority || 0;
   });
   j.notes.forEach(n => { n.id = String(n.id); n.text = str(n.text); n.pinned = !!n.pinned; if (n.history != null && !Array.isArray(n.history)) n.history = []; });
-  j.settings = Object.assign({ sound: true, icsOnSave: false, bannerHidden: false, theme: 'system', palette: 'lagoon', mono: false, utcClock: false, lang: 'sv' }, j.settings || {});
+  j.settings = Object.assign({ sound: true, icsOnSave: false, bannerHidden: false, theme: 'system', palette: 'lagoon', mono: false, utcClock: false, printHeaders: false, lang: 'sv' }, j.settings || {});
   j.settings.alert = Object.assign({}, ALERT_DEFAULTS, j.settings.alert || {});
   return j;
 }
@@ -6234,14 +6235,21 @@ async function copyRich() {
   sel.removeAllRanges(); div.remove();
   toast(done ? t('copiedRich') : t('copyFailed'));
 }
-function printNote() {
-  const area = $('printArea');
-  area.innerHTML = exportHtml(curNote.text);
+// Print (or save as PDF) just this HTML. The browser puts its date, title and web address in the page margins;
+// unless settings.printHeaders is on, the pages get no margins (so no room for them) and the text gets its own.
+function printHtml(html, wait) {
+  const area = $('printArea'), page = document.createElement('style');
+  area.innerHTML = html;
+  if (!S.settings.printHeaders) {
+    page.textContent = '@page { margin: 0 } @media print { body.printing #printArea { padding: 15mm 18mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; } }';
+    document.head.appendChild(page);
+  }
   document.body.classList.add('printing');
-  const done = () => { document.body.classList.remove('printing'); area.innerHTML = ''; removeEventListener('afterprint', done); };
+  const done = () => { document.body.classList.remove('printing'); area.innerHTML = ''; page.remove(); removeEventListener('afterprint', done); };
   addEventListener('afterprint', done);
-  setTimeout(() => { try { print(); } catch (e) { done(); } }, 50);
+  setTimeout(() => { try { print(); } catch (e) { done(); } }, wait);
 }
+function printNote() { printHtml(exportHtml(curNote.text), 50); }
 const fileSafe = x => x.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'note';
 function downloadNote() { downloadFile(fileSafe(noteTitle(curNote)) + '.md', curNote.text, 'text/markdown'); toast(t('noteDownloaded')); }
 
@@ -8321,12 +8329,7 @@ async function wbExport(kind) {
   const name = fileSafe(wb.board.title || t('wbUntitled'));
   if (kind === 'png') { wbCanvasImage().toBlob(blob => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(t('wbExported')); }, 'image/png'); return; }
   if (kind === 'pdf') {
-    const area = $('printArea');
-    area.innerHTML = `<h2>${esc(wb.board.title || t('wbUntitled'))}</h2><img alt="" src="${wbCanvasImage().toDataURL('image/png')}" style="max-width:100%">`;
-    document.body.classList.add('printing');
-    const done = () => { document.body.classList.remove('printing'); area.innerHTML = ''; removeEventListener('afterprint', done); };
-    addEventListener('afterprint', done);
-    setTimeout(() => { try { print(); } catch (e) { done(); } }, 80);
+    printHtml(`<h2>${esc(wb.board.title || t('wbUntitled'))}</h2><img alt="" src="${wbCanvasImage().toDataURL('image/png')}" style="max-width:100%">`, 80);
     return;
   }
   if (kind === 'file') wbExportFile(wb.board.id);
@@ -9561,6 +9564,7 @@ $('setSound').addEventListener('change', e => { S.settings.sound = e.target.chec
 $('setIcs').addEventListener('change', e => { S.settings.icsOnSave = e.target.checked; save(); });
 $('setMono').addEventListener('change', e => { S.settings.mono = e.target.checked; save(); if (NE) NE.view.dom.classList.toggle('mono', S.settings.mono); });
 $('setUtc').addEventListener('change', e => { S.settings.utcClock = e.target.checked; save(); });
+$('setPrintHead').addEventListener('change', e => { S.settings.printHeaders = e.target.checked; save(); });
 
 // ---------------------------------------------------------------- keyboard
 const typing = el => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
@@ -9645,6 +9649,7 @@ function renderAll() {
   $('setIcs').checked = S.settings.icsOnSave;
   $('setMono').checked = S.settings.mono;
   $('setUtc').checked = S.settings.utcClock;
+  $('setPrintHead').checked = !!S.settings.printHeaders;
   if (NE) NE.view.dom.classList.toggle('mono', !!S.settings.mono);
   applyLang();
   applyTheme();

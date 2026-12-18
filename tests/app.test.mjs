@@ -500,6 +500,23 @@ test('printing and exporting read what the editor writes: picture widths, line b
   await ctx.close();
 });
 
+test('printing leaves out the browser\'s date, title and web address unless the setting asks for them', async () => {
+  const { ctx, page } = await open();
+  const r = await page.evaluate(async () => {
+    window.print = () => {};
+    const noMargins = () => [...document.head.querySelectorAll('style')].some(s => /@page\s*\{\s*margin:\s*0/.test(s.textContent));
+    const run = async () => { printHtml('<p>x</p>', 0); await new Promise(res => setTimeout(res, 20)); const on = noMargins(); dispatchEvent(new Event('afterprint')); return [on, noMargins()]; };
+    const def = S.settings.printHeaders, off = await run();
+    S.settings.printHeaders = true; const on = await run();
+    return { def, off, on, box: !!document.getElementById('setPrintHead') };
+  });
+  assert.equal(r.def, false, 'off by default');
+  assert.deepEqual(r.off, [true, false], 'no page margins while printing, cleaned up afterwards');
+  assert.deepEqual(r.on, [false, false], 'with the setting on the browser keeps its margins');
+  assert.equal(r.box, true);
+  await ctx.close();
+});
+
 // ------------------------------------------------------------------ Outlook calendar file
 test('calendar lines are at most 75 bytes and never split a letter or emoji', async () => {
   const { ctx, page } = await open();
