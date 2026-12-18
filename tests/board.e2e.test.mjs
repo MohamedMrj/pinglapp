@@ -92,6 +92,29 @@ test('the whiteboard opens, saves boards on this computer and keeps them after a
   await s.ctx.close();
 });
 
+test('the open board has a delete button: it asks first, deletes the board, and Undo brings it back; guests don\'t see it', async () => {
+  const s = await session(), h = s.host;
+  await h.fill('#wbTitle', 'Doomed');
+  await h.waitForFunction(() => !wb.saveTimer);
+  const id = await h.evaluate(() => wb.board.id);
+  assert.equal(await h.isVisible('#wbDeleteBtn'), true);
+  assert.equal(await h.getAttribute('#wbDeleteBtn', 'aria-label'), 'Delete the board');
+  let asked = '';
+  h.removeAllListeners('dialog');
+  h.on('dialog', d => { asked = d.message(); d.accept(); });
+  await h.click('#wbDeleteBtn');
+  await h.waitForFunction(i => wb.board && wb.board.id !== i && !wb.list.some(b => b.id === i), id);
+  assert.match(asked, /Delete the board “Doomed”\?/);
+  assert.equal(await h.evaluate(async i => (await kv.get('board-' + i)) == null, id), true);
+  await h.click('#toastAct');
+  await h.waitForFunction(i => wb.board && wb.board.id === i, id);
+  assert.equal(await h.inputValue('#wbTitle'), 'Doomed');
+  const g = await joinAs(s, await share(h));
+  assert.equal(await g.isVisible('#wbDeleteBtn'), false);
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
 test('a rough circle becomes a clean ellipse; Ctrl+Z brings back the drawing', async () => {
   const s = await session(), h = s.host;
   await h.keyboard.press('p');

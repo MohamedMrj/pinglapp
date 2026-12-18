@@ -1231,6 +1231,7 @@ body.wb-full .wb.full-side .wb-side { display: flex; max-height: none; }
           <button class="btn sm" type="button" id="wbVoteBtn" data-act="wb-vote" data-i18n="wbVoteBtn">Prickröstning</button>
           <button class="btn sm" type="button" id="wbExportBtn" data-act="wb-export" data-i18n="wbExportBtn">Exportera ▾</button>
           <button class="btn primary sm" type="button" id="wbShareBtn" data-act="wb-share">Dela</button>
+          <button class="icon-btn" type="button" id="wbDeleteBtn" data-act="wb-delete" title="Ta bort tavlan" aria-label="Ta bort tavlan" data-i18n-title="wbDeleteBoard" data-i18n-aria="wbDeleteBoard"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
           <button class="btn sm danger" type="button" id="wbLeaveBtn" data-act="wb-leave" hidden data-i18n="wbLeave">Lämna</button>
           <button class="icon-btn" type="button" id="wbFullBtn" data-act="wb-full" title="Helskärm (F)" aria-label="Helskärm"></button>
         </div>
@@ -8791,6 +8792,7 @@ function wbUiTop() {
   $('wbShareBtn').textContent = t(host ? 'wbSharing' : 'wbShare');
   $('wbShareBtn').classList.toggle('live', host);
   $('wbLeaveBtn').hidden = !g;
+  $('wbDeleteBtn').hidden = g || !wb.board;
   $('wbFollowBtn').hidden = !(g || host) || waiting;
   $('wbFollowBtn').textContent = t(g ? (wb.follow || wb.perms.follow ? 'wbFollowing' : 'wbFollow') : 'wbSummon');
   $('wbFollowBtn').setAttribute('aria-pressed', String(g && (wb.follow || wb.perms.follow)));
@@ -8982,6 +8984,7 @@ function wbAct(name, b) {
     case 'full': wbSetFull(!wbFull()); break;
     case 'share': wbOpenShare(); break;
     case 'leave': wbLeave(); break;
+    case 'delete': if (wb.board && !wbGuest()) wbDeleteBoard(wb.board.id); break;
     case 'follow': wbGuest() ? wbToggleFollow() : wbSummon(); break;
     case 'theme': wbThemeMenu(b); break;
     case 'timer': wbTimerMenu(b); break;
